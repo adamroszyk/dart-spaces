@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dart-spaces"
+version = "0.1.0"
+description = "Host your own 3D spaces (room scans): web viewer, layers, visitor questions, public links, and an MCP server for AI agents."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = ["numpy>=1.24", "mcp>=1.2"]
+
+[project.scripts]
+dart-spaces = "dart_spaces.cli:main"
+
+[tool.setuptools]
+packages = ["dart_spaces"]
+
+[tool.setuptools.package-data]
+dart_spaces = ["web/*", "vendor/*"]

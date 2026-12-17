@@ -1,0 +1,1498 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050508">
+<title>Space Cloud</title>
+<meta name="description" content="A scanned room with AI agents that point at real things. Open it in your browser.">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Space Cloud">
+<meta property="og:title" content="A room on Space Cloud"><meta property="og:description" content="AI agents with a cursor in a real room. Tap to explore, ask the room anything.">
+<meta name="twitter:card" content="summary_large_image">
+<!--SPACE_CONFIG-->
+<script>(function (s) { if (!s.startsWith("__")) { window.SPACE_SID = s; window.SPACE_SERVED_BY = "local"; } })("__SID__");</script>
+<style>
+  :root{--lime:#c7ff3d;--pink:#ff459e;--violet:#8c5cff;--ink:#050508;--glass:rgba(22,20,34,.72);--line:rgba(255,255,255,.08);--mute:#9a96b4}
+  html,body{margin:0;height:100%;background:var(--ink);color:#fff;font:700 15px ui-rounded,"SF Pro Rounded",system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+  canvas{display:block;touch-action:none}
+  .glass{background:var(--glass);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);border:1px solid var(--line)}
+  #top{position:fixed;z-index:10;left:max(18px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top));pointer-events:none}
+  h1{font:900 32px/1 ui-rounded,"SF Pro Rounded",system-ui;margin:0;letter-spacing:-.5px} h1 i{color:var(--lime);font-style:normal}
+  #state{margin-top:7px;color:var(--mute);font-weight:700;font-size:14px}
+  #state b{color:#fff}
+  #objs{position:fixed;z-index:10;right:max(14px,env(safe-area-inset-right));top:14px;max-height:calc(100% - 110px);width:250px;display:flex;flex-direction:column;border-radius:26px;padding:10px;box-sizing:border-box;transition:opacity .3s}
+  #objs.empty{opacity:0;pointer-events:none}
+  .oh{display:flex;justify-content:space-between;align-items:baseline;padding:4px 8px 10px;font:900 17px ui-rounded,system-ui}
+  .oh span{color:var(--mute);font-size:13px}
+  #olist{overflow:auto;display:flex;flex-direction:column;gap:4px;scrollbar-width:none}
+  #olist::-webkit-scrollbar{display:none}
+  .obj{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:16px;cursor:pointer;transition:background .15s,transform .15s;flex:none}
+  .obj:hover{background:rgba(255,255,255,.06)}
+  .obj.on{background:rgba(199,255,61,.14);box-shadow:inset 0 0 0 1.5px var(--c)}
+  .obj .em{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;font-size:19px;background:color-mix(in srgb,var(--c) 22%,transparent);flex:none}
+  .obj .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:lowercase}
+  .obj .sc{color:var(--mute);font-size:12px}
+  #dock{position:fixed;z-index:10;left:0;right:0;bottom:max(18px,env(safe-area-inset-bottom));display:flex;justify-content:center;pointer-events:none}
+  #modes{display:flex;gap:4px;padding:5px;border-radius:999px;pointer-events:auto}
+  #modes button{all:unset;cursor:pointer;padding:11px 18px;border-radius:999px;font:800 15px ui-rounded,system-ui;color:#d9d6ea;display:flex;gap:7px;align-items:center;transition:background .2s,color .2s}
+  #modes button:hover{color:#fff}
+  #modes button.on{background:var(--lime);color:#0a0a0a}
+  #modes button[disabled]{opacity:.35;pointer-events:none}
+  #modes small{font:800 11px ui-rounded,system-ui;opacity:.75}
+  .dot{width:8px;height:8px;border-radius:50%;background:currentColor;opacity:.8}
+  #tag{position:fixed;transform:translate(-50%,calc(-100% - 10px));padding:7px 13px 7px 9px;border-radius:999px;font:900 14px ui-rounded,system-ui;color:#0a0a0a;white-space:nowrap;pointer-events:none;display:none;box-shadow:0 8px 30px rgba(0,0,0,.45);gap:6px;align-items:center}
+  #tag::after{content:"";position:absolute;left:50%;bottom:-5px;width:10px;height:10px;background:inherit;transform:translateX(-50%) rotate(45deg);border-radius:2px;z-index:-1}
+  #tag small{font-weight:800;opacity:.6}
+  #bar{position:fixed;left:0;top:0;height:3px;background:linear-gradient(90deg,var(--violet),var(--pink),var(--lime));width:0;transition:width .4s,opacity .6s}
+  #hint{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);color:var(--mute);font-size:13px;pointer-events:none;transition:opacity 1s;white-space:nowrap}
+  #fps{position:fixed;left:18px;bottom:18px;color:var(--mute);font:700 12px ui-monospace,monospace;display:none}
+  /* ---------- social layer: poster, actions, ask card, notes, report, toast ---------- */
+  #poster{position:fixed;inset:0;background:#050508 center/cover no-repeat;filter:blur(18px) saturate(1.3) brightness(.55);transform:scale(1.08);transition:opacity 1.2s;pointer-events:none;z-index:-1}
+  #poster.gone{opacity:0}
+  #acts{display:flex;gap:6px;margin-top:12px;pointer-events:auto;flex-wrap:wrap}
+  .pill{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:999px;font:800 14px ui-rounded,system-ui;color:#fff;transition:transform .15s,background .2s}
+  .pill:hover{transform:translateY(-1px);background:rgba(255,255,255,.12)}
+  .pill:active{transform:scale(.96)}
+  .pill b{background:var(--pink);color:#fff;border-radius:999px;padding:1px 7px;font-size:12px}
+  #ask{position:fixed;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));width:370px;border-radius:26px;padding:10px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;z-index:20;--bc:var(--lime)}
+  #bots{display:flex;gap:6px}
+  .bot{all:unset;cursor:pointer;flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 6px;border-radius:16px;font:900 13px ui-rounded,system-ui;color:#e8e6f4;background:rgba(255,255,255,.05);position:relative;transition:background .2s,color .2s,transform .15s}
+  .bot:hover{background:rgba(255,255,255,.1)}
+  .bot.on{background:var(--c);color:#0a0a0a;transform:translateY(-1px)}
+  .bot .live{position:absolute;right:7px;top:7px;width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px #16142299,0 0 8px var(--c);opacity:0;transition:opacity .3s}
+  .bot.on .live{background:#0a0a0a;box-shadow:none}
+  .bot.active .live{opacity:1}
+  #chat{display:flex;flex-direction:column;gap:6px;max-height:190px;overflow:auto;scrollbar-width:none;padding:0 2px}
+  #chat:empty{display:none}
+  #chat::-webkit-scrollbar{display:none}
+  .msg{max-width:86%;padding:7px 12px;border-radius:16px;font:650 14px/1.3 ui-rounded,system-ui;white-space:pre-wrap;word-break:break-word;animation:pop .3s cubic-bezier(.2,1.5,.4,1)}
+  .msg.me{align-self:flex-end;background:rgba(255,255,255,.12);border-bottom-right-radius:6px}
+  .msg.ai{align-self:flex-start;background:#fff;color:#111;border-bottom-left-radius:6px;box-shadow:inset 3px 0 0 var(--c)}
+  .msg small{display:block;font:900 10px ui-rounded,system-ui;letter-spacing:.05em;text-transform:uppercase;opacity:.55}
+  .msg.err{background:rgba(255,69,158,.16);color:#ffc2df}
+  .msg .dots{display:inline-flex;gap:3px}.msg .dots i{width:6px;height:6px;border-radius:50%;background:var(--c);animation:agentBlink 1s infinite}.msg .dots i:nth-child(2){animation-delay:.2s}.msg .dots i:nth-child(3){animation-delay:.4s}
+  @keyframes pop{from{scale:.9;opacity:0}}
+  #sugg{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+  #sugg::-webkit-scrollbar{display:none}
+  #sugg button{all:unset;cursor:pointer;flex:none;padding:6px 11px;border-radius:999px;background:rgba(255,255,255,.07);color:#d9d6ea;font:750 13px ui-rounded,system-ui;white-space:nowrap}
+  #sugg button:hover{background:rgba(255,255,255,.13);color:#fff}
+  #askForm{display:flex;gap:6px;align-items:center;background:rgba(0,0,0,.35);border-radius:18px;padding:4px 4px 4px 14px;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--bc) 45%,transparent)}
+  #q{all:unset;flex:1;min-width:0;font:700 15px ui-rounded,system-ui;color:#fff;padding:8px 0}
+  #q::placeholder{color:#8f8ba8}
+  #send{all:unset;cursor:pointer;width:38px;height:38px;border-radius:14px;background:var(--bc);color:#0a0a0a;display:grid;place-items:center;font:900 18px ui-rounded,system-ui;transition:transform .15s,opacity .2s}
+  #send:active{transform:scale(.92)} #send[disabled]{opacity:.45;pointer-events:none}
+  #stickies{position:fixed;inset:0;pointer-events:none;z-index:5;overflow:hidden}
+  .sticky{position:absolute;left:0;top:0;width:max-content;max-width:170px;padding:9px 11px 10px;border-radius:5px 5px 14px 5px;background:var(--n);color:#1a1530;font:700 13px/1.25 ui-rounded,system-ui;
+    box-shadow:0 10px 24px rgba(0,0,0,.45);transform-origin:20% 0;pointer-events:auto;cursor:pointer;white-space:pre-wrap;word-break:break-word;transition:opacity .3s}
+  .sticky::before{content:"📌";position:absolute;left:20%;top:-11px;transform:translateX(-50%);font-size:16px;filter:drop-shadow(0 2px 2px #0006)}
+  .sticky small{display:block;margin-top:4px;font:800 10px ui-rounded,system-ui;opacity:.55;text-transform:lowercase}
+  .sticky::after{content:"";position:absolute;left:20%;top:-18px;width:2px;height:18px;background:var(--n);opacity:.8;transform:translateX(-50%)}
+  .sticky.far{opacity:.0;pointer-events:none}
+  .sheet{position:fixed;right:max(14px,env(safe-area-inset-right));top:14px;width:300px;max-height:calc(100% - 110px);border-radius:26px;padding:14px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;z-index:30;
+    transition:opacity .25s,transform .25s;opacity:0;transform:translateX(20px);pointer-events:none}
+  .sheet.open{opacity:1;transform:none;pointer-events:auto}
+  .sheet h3{margin:0;font:900 20px ui-rounded,system-ui;display:flex;justify-content:space-between;align-items:center}
+  .sheet h3 button{all:unset;cursor:pointer;color:var(--mute);font-size:20px;padding:0 4px}
+  .sheet p{margin:0;color:var(--mute);font:650 13px/1.35 ui-rounded,system-ui}
+  .sheet p a,#legal a{color:inherit;text-decoration:underline;text-underline-offset:2px} .sheet p a:hover,#legal a:hover{color:#fff}
+  #legal{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));color:var(--mute);font:700 11px ui-rounded,system-ui;opacity:.7;z-index:5}
+  #nlist{overflow:auto;display:flex;flex-direction:column;gap:8px;min-height:0;scrollbar-width:none}
+  .note{padding:10px 12px;border-radius:14px;background:var(--n);color:#1a1530;font:700 14px/1.3 ui-rounded,system-ui;cursor:pointer;position:relative}
+  .note small{display:block;opacity:.6;font:800 11px ui-rounded,system-ui;margin-top:3px}
+  .note .flag{all:unset;position:absolute;right:8px;top:6px;cursor:pointer;opacity:.45;font-size:13px}
+  .note .flag:hover{opacity:1}
+  textarea.in,input.in{all:unset;box-sizing:border-box;width:100%;background:rgba(0,0,0,.35);border-radius:14px;padding:10px 12px;font:650 14px ui-rounded,system-ui;color:#fff;box-shadow:inset 0 0 0 1px var(--line)}
+  textarea.in{min-height:66px;white-space:pre-wrap}
+  .pinto{display:flex;align-items:center;gap:6px;color:var(--mute);font:750 13px ui-rounded,system-ui;flex-wrap:wrap}
+  .pinto b{color:#0a0a0a;background:var(--lime);padding:3px 9px;border-radius:999px}
+  .go{all:unset;cursor:pointer;text-align:center;padding:11px 14px;border-radius:999px;background:var(--lime);color:#0a0a0a;font:900 15px ui-rounded,system-ui}
+  .go.pink{background:var(--pink);color:#fff}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chips button{all:unset;cursor:pointer;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.07);font:800 13px ui-rounded,system-ui}
+  .chips button.on{background:var(--pink);color:#fff}
+  #toast{position:fixed;left:50%;top:18px;transform:translate(-50%,-80px);padding:10px 18px;border-radius:999px;background:#fff;color:#0a0a0a;font:900 14px ui-rounded,system-ui;z-index:80;transition:transform .35s cubic-bezier(.2,1.4,.4,1);box-shadow:0 10px 30px #0008}
+  #toast.on{transform:translate(-50%,0)}
+  @media (max-width:1100px) and (min-width:701px){ #hint{display:none} #dock{justify-content:flex-end;padding-right:14px} }
+  @media (max-width:700px){
+    h1{font-size:26px}
+    #acts{margin-top:9px} .pill{padding:7px 11px;font-size:13px}
+    #dock{top:max(12px,env(safe-area-inset-top));bottom:auto;justify-content:flex-end;padding-right:10px}
+    #modes{padding:4px;flex-direction:column;border-radius:20px} #modes button{padding:7px 11px;font-size:12px} #modes small{display:none}
+    #ask{left:8px;right:8px;width:auto;bottom:max(8px,env(safe-area-inset-bottom));border-radius:24px;padding:8px}
+    #chat{max-height:96px}
+    .bot{padding:7px 4px;font-size:12px}
+    .sheet{left:8px;right:8px;width:auto;top:auto;bottom:max(8px,env(safe-area-inset-bottom));max-height:70%;transform:translateY(30px)}
+    .sticky{max-width:130px;font-size:12px}
+    #objs{top:auto;bottom:calc(var(--askh,150px) + 14px + env(safe-area-inset-bottom));left:10px;right:10px;width:auto;max-height:none;padding:6px;border-radius:22px}
+    .oh{display:none}
+    #olist{flex-direction:row;overflow-x:auto}
+    .obj{padding:6px 12px 6px 6px}
+    .obj .sc{display:none}
+    .obj .em{width:30px;height:30px}
+    #hint{display:none} #legal{display:none}
+  }
+  /* ---------- world-anchored UI (billboard cards on world anchors under one root at the world origin): small visionOS-style panel + pinned media ---------- */
+  #ui3d{position:fixed;inset:0;z-index:12;pointer-events:none;overflow:hidden}
+  .w3{pointer-events:auto;will-change:transform;color:#fff;font:500 14px/1.3 -apple-system,"SF Pro Text",system-ui,sans-serif;opacity:0;transition:opacity .3s}
+  .w3.open{opacity:1}
+  .glass3{background:linear-gradient(160deg,rgba(255,255,255,.2),rgba(255,255,255,.07) 45%,rgba(255,255,255,.05));background-color:rgba(38,36,48,.55);
+    backdrop-filter:blur(30px) saturate(1.7);-webkit-backdrop-filter:blur(30px) saturate(1.7);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 0 0 1px rgba(255,255,255,.14),0 20px 50px rgba(0,0,0,.45)}
+  #panel{width:248px;padding:10px;border-radius:26px;box-sizing:border-box}
+  #panel .ph{display:flex;align-items:center;gap:8px;padding:2px 2px 9px 4px}
+  #panel .ph b{font:650 15px -apple-system,"SF Pro Display",system-ui;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #panel .ph small{color:rgba(255,255,255,.55);font-size:11.5px;font-weight:500}
+  #panel .ph .ic{font-size:17px}
+  #pForm{display:flex;align-items:center;gap:6px;padding:3px 3px 3px 12px;border-radius:999px;background:rgba(0,0,0,.28);box-shadow:inset 0 1px 2px rgba(0,0,0,.35),inset 0 0 0 1px rgba(255,255,255,.08)}
+  #pQ{all:unset;flex:1;min-width:0;font:500 13.5px -apple-system,system-ui;padding:6px 0;color:#fff}
+  #pQ::placeholder{color:rgba(255,255,255,.5)}
+  #pGo{all:unset;cursor:pointer;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#111;font:700 14px system-ui}
+  #pTools{display:flex;justify-content:space-between;margin-top:8px}
+  #pTools button{all:unset;cursor:pointer;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:16px;background:rgba(255,255,255,.08);transition:background .2s,transform .15s}
+  #pTools button:hover{background:rgba(255,255,255,.22)} #pTools button:active{transform:scale(.92)}
+  #panel.busy #pTools button,#panel.busy #pGo{opacity:.35;pointer-events:none}
+  #panel.busy{box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 0 0 1.5px rgba(199,255,61,.55),0 20px 50px rgba(0,0,0,.45)}
+  #pMedia{display:flex;gap:6px;margin-top:8px;overflow-x:auto;scrollbar-width:none}
+  #pMedia:empty{display:none}
+  #pMedia .mt{flex:none;width:44px;height:44px;border-radius:12px;background:rgba(255,255,255,.1) center/cover;box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);cursor:pointer;display:grid;place-items:center;font-size:16px;text-decoration:none;color:#fff}
+  #panel .grab{position:absolute;left:50%;bottom:-13px;transform:translateX(-50%);display:flex;gap:7px;align-items:center}
+  #panel .grab i{width:46px;height:5px;border-radius:9px;background:rgba(255,255,255,.5)}
+  #panel .grab button{all:unset;cursor:pointer;width:17px;height:17px;border-radius:50%;display:grid;place-items:center;font:700 9px system-ui;background:rgba(255,255,255,.25)}
+  .pc{border-radius:18px;padding:5px;box-sizing:border-box;cursor:pointer;text-decoration:none;color:#fff;display:block}
+  .pc img{display:block;width:120px;max-height:120px;object-fit:cover;border-radius:13px}
+  .pc.link{width:170px;font:600 12px/1.25 -apple-system,system-ui}
+  .pc.link .im{height:84px;border-radius:13px;background:rgba(255,255,255,.08) center/cover}
+  .pc.link .tx{padding:6px 5px 3px} .pc.link small{display:block;opacity:.6;font:500 10.5px system-ui;margin-top:2px}
+  .pc.link b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  #drop{position:fixed;inset:0;z-index:90;pointer-events:none;opacity:0;transition:opacity .25s;
+    background:radial-gradient(ellipse at center,transparent 50%,rgba(140,92,255,.22));box-shadow:inset 0 0 0 2px rgba(199,255,61,.6)}
+  #drop.on{opacity:1}
+  #drop .cap{position:absolute;left:0;top:0;transform:translate(-50%,calc(-100% - 24px));padding:9px 15px;border-radius:999px;white-space:nowrap;font:600 14px ui-rounded,system-ui;color:#6b5642;
+    background:linear-gradient(#fffaf2,#f4ece0);box-shadow:0 12px 30px rgba(0,0,0,.35)}
+  #drop .cap b{color:#3d3226}
+  #lb{position:fixed;inset:0;z-index:95;display:none;place-items:center;background:rgba(0,0,0,.6);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);cursor:zoom-out}
+  #lb.on{display:grid} #lb img{max-width:88vw;max-height:84vh;border-radius:28px;box-shadow:0 30px 90px #000}
+</style>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.170.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.170.0/examples/jsm/"}}</script>
+</head><body>
+<div id="poster"></div>
+<div id="top"><h1>space <i>cloud</i> ☁️</h1><div id="state">loading…</div>
+  <div id="acts">
+    <button class="pill glass" id="shareBtn" title="share this room">🔗 share</button>
+    <button class="pill glass" id="notesBtn" title="notes in this room">📝 notes <b id="ncount" hidden></b></button>
+    <button class="pill glass" id="reportBtn" title="report this room">🚩</button>
+  </div></div>
+<div id="stickies"></div>
+<div id="objs" class="glass empty"><div class="oh">objects <span id="ocount"></span></div><div id="olist"></div></div>
+<div id="dock"><div id="modes" class="glass">
+  <button data-m="points"><span class="dot"></span>points</button>
+  <button data-m="mesh" disabled>mesh</button>
+  <button data-m="tex" disabled>photo <small id="texprog"></small></button>
+</div></div>
+<div id="hint">drag to orbit · tap anything: the dart flies there · drop images or links</div>
+<div id="tag"></div><div id="bar"></div><div id="fps"></div>
+<div id="ask" class="glass">
+  <div id="bots"></div>
+  <div id="chat" aria-live="polite"></div>
+  <div id="sugg"></div>
+  <form id="askForm" autocomplete="off"><input id="q" maxlength="300" placeholder="ask the room…" enterkeyhint="send"><button id="send" title="ask">↑</button></form>
+</div>
+<div id="notes" class="sheet glass" aria-hidden="true">
+  <h3>📝 notes <button data-close>×</button></h3>
+  <div id="nlist"></div>
+  <textarea id="ntext" class="in" maxlength="500" placeholder="leave a note in this room…"></textarea>
+  <input id="nname" class="in" maxlength="40" placeholder="your name (optional)">
+  <div class="pinto">pinned to <b id="npin">the room</b><span>· tap an object to pin it there</span></div>
+  <button class="go" id="npost">stick it 📌</button>
+  <p>Notes show up after the room's owner approves them. Keep it kind: <a href="/terms#rules" target="_blank" rel="noopener">content rules</a>.</p>
+</div>
+<div id="report" class="sheet glass" aria-hidden="true">
+  <h3>🚩 report <button data-close>×</button></h3>
+  <p id="rwhat">Something here that shouldn't be public? Tell us and we'll review it within 24 h.</p>
+  <div class="chips" id="rwhy"><button>private info</button><button>a person</button><button>offensive</button><button>spam</button><button>other</button></div>
+  <textarea id="rtext" class="in" maxlength="400" placeholder="what's wrong? (optional)"></textarea>
+  <button class="go pink" id="rsend">send report</button>
+  <p class="legal"><a href="/terms#rules" target="_blank" rel="noopener">content rules</a> · <a href="/privacy" target="_blank" rel="noopener">privacy</a> · <a href="/terms" target="_blank" rel="noopener">terms</a> · <a href="/support" target="_blank" rel="noopener">support</a></p>
+</div>
+<div id="legal"><a href="/terms" target="_blank" rel="noopener">terms</a> · <a href="/privacy" target="_blank" rel="noopener">privacy</a> · <a href="/support" target="_blank" rel="noopener">support</a></div>
+<div id="toast"></div>
+<div id="ui3d"></div>
+<div id="w3src" hidden>
+  <div id="panel" class="w3 glass3">
+    <div class="ph"><span class="ic" id="pIc">✨</span><b id="pT">object</b><small id="pS"></small></div>
+    <form id="pForm" autocomplete="off"><input id="pQ" maxlength="600" placeholder="Ask…" enterkeyhint="send"><button id="pGo" title="ask">↑</button></form>
+    <div id="pTools">
+      <button data-t="describe" title="Describe">✨</button><button data-t="measure" title="Measure">📐</button><button data-t="care" title="Care">🧽</button>
+      <button data-t="shop" title="Find it">🛍️</button><button data-t="model3d" title="3D model prompt">🧊</button><button data-a="attach" title="Pin an image (or drop / paste one)">📎</button>
+    </div>
+    <div id="pMedia"></div>
+    <div class="grab"><button id="pX" title="close">✕</button><i></i></div>
+  </div>
+</div>
+<div id="drop"><div class="cap" id="dropCap">Drop to pin</div></div>
+<div id="lb"><img alt=""></div>
+<input type="file" id="owFile" accept="image/*" multiple hidden>
+
+<script type="module">
+// Space Cloud web viewer: colored point cloud, triangulated mesh, view-dependent textured mesh (VDT), object highlight.
+// VDT mirrors HouseCapture/Space/ViewDependentTexturing.swift + SpaceVDT.metal (unstructured lumigraph rendering):
+// CPU picks the most relevant photos per frame (with fades), the fragment shader keeps the best TOPM by ULR penalty,
+// tests them against per-photo linear-depth maps baked from the mesh, and blends the best K.
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { SpaceAPI, BOTS } from "/agent.js";   // API adapter (Mac server or the /v1 Worker) + the agent cursors
+
+// Host-agnostic: everything goes through SpaceAPI (agent.js). Base: window.SPACE_API_BASE or ?api=, default same origin.
+// local (server.py): /api/spaces/<id>/points.bin + /file/<scan path>; v1 (Worker, CONTRACT.md): /v1/spaces/<id>/file/<web set>
+// with points.q9 / mesh.mo (smaller formats from the Mac worker), falling back to points.bin / mesh.bin when they're missing.
+// SID: templated by server.py (window.SPACE_SID), else ?id= or the /s/<id> path.
+const Q = new URLSearchParams(location.search);
+const SID = window.SPACE_SID || Q.get("id") || (location.pathname.match(/\/s\/([a-z0-9]+)/) || [])[1];
+await SpaceAPI.detect(SID);
+const API = SpaceAPI.space(SID), FILE = p => SpaceAPI.file(SID, p);
+const $ = id => document.getElementById(id);
+const MOBILE = matchMedia("(pointer:coarse)").matches || Math.min(innerWidth, innerHeight) < 600;
+
+// ---------- renderer / scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+const maxDPR = Math.min(devicePixelRatio, 2);
+let dpr = Math.min(devicePixelRatio, MOBILE ? 1.5 : 2);
+renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight);
+document.body.prepend(renderer.domElement);
+const gl = renderer.getContext();
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x050508);
+const cam = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.02, 200);
+const ctl = new OrbitControls(cam, renderer.domElement);
+ctl.enableDamping = true; ctl.autoRotate = !Q.has("norot"); ctl.autoRotateSpeed = 0.5;
+let userTouchAt = -1e9;   // the camera only follows the agents while the user isn't steering
+ctl.addEventListener("start", () => { ctl.autoRotate = false; $("hint").style.opacity = 0; camAnim = null; userTouchAt = performance.now(); });
+ctl.addEventListener("end", () => { userTouchAt = performance.now(); });
+const grid = new THREE.GridHelper(20, 40, 0x3a2a66, 0x15122a); grid.material.transparent = true; grid.material.opacity = 0.7; scene.add(grid);
+addEventListener("resize", () => { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+const PAL = ["#c7ff3d", "#ff459e", "#8c5cff", "#3dffd0", "#ffb23d", "#5cb8ff"];
+const EMOJI = [[/sofa|couch/, "🛋️"], [/chair|stool|seat/, "🪑"], [/bed|mattress/, "🛏️"], [/pillow|cushion/, "🛏️"], [/table|desk/, "🪵"],
+  [/tv|television|monitor|screen/, "📺"], [/laptop|computer/, "💻"], [/keyboard/, "⌨️"], [/lamp|light/, "💡"], [/plant|flower|vase/, "🪴"],
+  [/door/, "🚪"], [/window|curtain|blind/, "🪟"], [/book/, "📚"], [/shelf|cabinet|cupboard|drawer|dresser|wardrobe|closet/, "🗄️"],
+  [/fridge|refrigerator/, "🧊"], [/oven|stove|microwave/, "🍳"], [/sink|faucet|tap/, "🚰"], [/toilet/, "🚽"], [/bath|shower|tub/, "🛁"],
+  [/mirror/, "🪞"], [/picture|painting|frame|poster|art/, "🖼️"], [/clock/, "🕰️"], [/rug|carpet|mat/, "🧶"], [/cup|mug/, "☕"],
+  [/bottle/, "🍾"], [/bowl|plate|dish/, "🍽️"], [/phone/, "📱"], [/speaker|headphone/, "🔊"], [/toy|teddy|doll/, "🧸"], [/bag|backpack/, "🎒"],
+  [/box|basket|bin/, "📦"], [/shoe/, "👟"], [/guitar|piano|instrument/, "🎸"], [/fan/, "🌀"], [/stairs|step/, "🪜"], [/fireplace/, "🔥"],
+  [/person|human|people/, "🧍"], [/dog/, "🐶"], [/cat/, "🐱"], [/kitchen|counter/, "🍽️"], [/wall/, "🧱"], [/floor/, "⬜"]];
+const emojiFor = l => (EMOJI.find(([re]) => re.test(String(l).toLowerCase())) || [0, "✨"])[1];
+
+// ---------- shared highlight uniforms ----------
+const U = {
+  uTime: { value: 0 }, uDim: { value: 0 }, uHi: { value: -1 }, uHiColor: { value: new THREE.Color(0xc7ff3d) },
+  uBoxMin: { value: new THREE.Vector3() }, uBoxMax: { value: new THREE.Vector3() },
+  uReveal: { value: 1e4 }, uCenter: { value: new THREE.Vector3() }, uCut: { value: 1 }, uScale: { value: 400 },
+};
+const SEL_GLSL = /* glsl */`
+  uniform float uHiMode, uHi; uniform vec3 uBoxMin, uBoxMax;
+  float selOf(vec3 w, float lab) {
+    if (uHiMode > 1.5) return (all(greaterThan(w, uBoxMin)) && all(lessThan(w, uBoxMax))) ? 1.0 : 0.0;
+    if (uHiMode > 0.5) return abs(lab - uHi) < 0.5 ? 1.0 : 0.0;
+    return 0.0;
+  }`;
+const HI_GLSL = /* glsl */`
+  uniform float uTime, uDim; uniform vec3 uHiColor;
+  vec3 highlight(vec3 color, float sel, float rimV) {
+    float l = dot(color, vec3(0.2126, 0.7152, 0.0722));
+    vec3 dimmed = mix(vec3(l), color, 0.3) * 0.32;
+    float pulse = 0.5 + 0.5 * sin(uTime * 4.0);
+    vec3 lit = mix(color, uHiColor * (0.4 + l), 0.2) * 1.15 + uHiColor * ((0.3 + 0.4 * pulse) * rimV + 0.04);
+    return mix(color, sel > 0.5 ? lit : dimmed, uDim);
+  }`;
+const lin = v => Math.pow(v / 255, 2.2);
+
+// ---------- points ----------
+const pointsMat = new THREE.ShaderMaterial({
+  uniforms: { ...U, uSize: { value: 0.011 }, uHiMode: { value: 0 } },
+  vertexShader: /* glsl */`
+    attribute vec3 acol; attribute float alabel;
+    uniform float uSize, uScale, uReveal, uDim; uniform vec3 uCenter;
+    varying vec3 vCol; varying float vSel; varying float vRim;
+    ${SEL_GLSL}
+    void main() {
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      vSel = selOf(position, alabel); vCol = acol;
+      float rr = distance(position, uCenter);
+      vRim = rr > uReveal ? -1.0 : 1.0 - smoothstep(0.0, 0.1, uReveal - rr);
+      gl_Position = projectionMatrix * mv;
+      gl_PointSize = max(1.0, uSize * uScale / -mv.z * (1.0 + vSel * uDim * 1.3));
+    }`,
+  fragmentShader: /* glsl */`
+    varying vec3 vCol; varying float vSel; varying float vRim;
+    ${HI_GLSL}
+    void main() {
+      if (vRim < 0.0) discard;
+      vec2 d = gl_PointCoord - 0.5; if (dot(d, d) > 0.25) discard;
+      vec3 c = highlight(vCol, vSel, 0.4);
+      c = mix(c, vec3(0.78, 1.0, 0.24) * 1.6, vRim);
+      gl_FragColor = vec4(c, 1.0);
+      #include <colorspace_fragment>
+    }`,
+});
+let points = null, P = null;     // P: {n, pos(Float32 stride 4), col(lin rgb), lo, hi}
+
+// points.bin: UInt32 n, n x (3 float32 + 4 uint8)
+function parsePointsBin(buf) {
+  const n = new DataView(buf).getUint32(0, true);
+  const f = new Float32Array(buf, 4, n * 4), b = new Uint8Array(buf, 4, n * 16);
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    pos[i * 3] = f[i * 4]; pos[i * 3 + 1] = f[i * 4 + 1]; pos[i * 3 + 2] = f[i * 4 + 2];
+    col[i * 3] = lin(b[i * 16 + 12]); col[i * 3 + 1] = lin(b[i * 16 + 13]); col[i * 3 + 2] = lin(b[i * 16 + 14]);
+  }
+  return { n, pos, col };
+}
+// points.q9 (CONTRACT.md): "SPQ9", u32 count, u32 preview, f32 bmin[3], f32 bmax[3] (36 B), then count x (u16 xyz over [bmin,bmax] + u8 rgb)
+function parsePointsQ9(buf) {
+  const dv = new DataView(buf);
+  if (String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3)) !== "SPQ9") throw new Error("not a points.q9 file");
+  const n = dv.getUint32(4, true), lo = [0, 1, 2].map(k => dv.getFloat32(12 + k * 4, true)), hi = [0, 1, 2].map(k => dv.getFloat32(24 + k * 4, true));
+  const sc = lo.map((l, k) => (hi[k] - l) / 65535), pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  const LUT = new Float32Array(256).map((_, i) => lin(i));
+  for (let i = 0, o = 36; i < n; i++, o += 9) {
+    pos[i * 3] = lo[0] + dv.getUint16(o, true) * sc[0]; pos[i * 3 + 1] = lo[1] + dv.getUint16(o + 2, true) * sc[1]; pos[i * 3 + 2] = lo[2] + dv.getUint16(o + 4, true) * sc[2];
+    col[i * 3] = LUT[dv.getUint8(o + 6)]; col[i * 3 + 1] = LUT[dv.getUint8(o + 7)]; col[i * 3 + 2] = LUT[dv.getUint8(o + 8)];
+  }
+  return { n, pos, col };
+}
+// Optional shared loaders from the Mac-worker lane (SpaceCloud/web-loaders/loaders.js, copied to /web-loaders/ on Pages).
+// SWITCH: when present they decode points.q9 / mesh.mo; without them the built-in q9 parser and mesh.bin are used.
+let loadersP = null;
+const sharedLoaders = () => loadersP ??= (SpaceAPI.kind === "v1" ? import("/web-loaders/loaders.js").catch(() => null) : Promise.resolve(null));
+
+async function loadPoints() {
+  let pts = null, err = null;
+  for (const src of SpaceAPI.pointSources(SID)) {
+    try {
+      const r = await fetch(src.url); if (!r.ok) continue;
+      const buf = await r.arrayBuffer();
+      const L = src.format === "q9" ? await sharedLoaders() : null;
+      if (L?.parsePointsQ9) { const o = await L.parsePointsQ9(buf); pts = { n: o.n ?? o.count, pos: o.pos ?? o.positions, col: o.col ?? Float32Array.from(o.colors, c => lin(c)) }; }
+      else pts = src.format === "q9" ? parsePointsQ9(buf) : parsePointsBin(buf);
+      break;
+    } catch (e) { err = e; console.warn("points", src.url, e); }
+  }
+  if (!pts) throw err || new Error("no point cloud");
+  const { n, pos, col } = pts;
+  // robust bounds (1st..99th percentile of a sample) so a few stray points don't skew the framing
+  const lo = [], hi = [];
+  for (let k = 0; k < 3; k++) {
+    const s = []; for (let i = 0; i < n; i += Math.max(1, n / 20000 | 0)) s.push(pos[i * 3 + k]);
+    s.sort((a, c) => a - c); lo.push(s[s.length * 0.01 | 0] ?? 0); hi.push(s[s.length * 0.99 | 0] ?? 0);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  g.setAttribute("acol", new THREE.BufferAttribute(col, 3));
+  g.setAttribute("alabel", new THREE.BufferAttribute(new Float32Array(n).fill(-7), 1));
+  points = new THREE.Points(g, pointsMat); points.frustumCulled = false; scene.add(points);
+  P = { n, pos, col, lo, hi };
+  const c = lo.map((l, k) => (l + hi[k]) / 2), r = Math.max(hi[0] - lo[0], hi[2] - lo[2], 1);
+  U.uCenter.value.set(...c); grid.position.y = lo[1];
+  if (!camFromQuery()) { ctl.target.set(...c); cam.position.set(c[0] + r * 0.75, c[1] + r * 0.75, c[2] + r * 0.75); ctl.update(); }
+  reveal(points);
+  pointsReady();
+  if (pendingFocus) setTimeout(() => { const f = pendingFocus; pendingFocus = null; focusOn(...f); }, 700);
+}
+
+// ---------- mesh ----------
+const VDT = { S: 16, TOPM: 6, K: 4, targetK: 12, fadeRate: 3.5 };
+const MESH_VS = /* glsl */`
+  attribute vec4 acol; attribute float alabel;
+  varying vec3 vW; varying vec3 vN; varying vec4 vCol; varying float vSel;
+  ${SEL_GLSL}
+  void main() {
+    vW = (modelMatrix * vec4(position, 1.0)).xyz; vN = normal; vCol = acol; vSel = selOf(vW, alabel);
+    gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
+  }`;
+const meshUniforms = {
+  ...U, uHiMode: { value: 0 }, uEye: { value: new THREE.Vector3() }, uCount: { value: 0 },
+  uR0: { value: [] }, uR1: { value: [] }, uR2: { value: [] }, uIntr: { value: [] }, uPos: { value: [] }, uMeta: { value: [] },
+  uPhotos: { value: null }, uDepth: { value: null }, uDepthSize: { value: new THREE.Vector2(1, 1) }, uHasDepth: { value: 0 },
+  uDebug: { value: Q.has("debug") ? 1 : 0 },
+  // same constants as VDTParams in ViewDependentTexturing.swift
+  uEps: { value: 0.02 }, uWindow: { value: 0.15 }, uResW: { value: 0.06 }, uLambda: { value: 0.08 }, uBiasC: { value: 0.012 }, uBiasS: { value: 0.008 },
+};
+for (const k of ["uR0", "uR1", "uR2", "uIntr", "uPos", "uMeta"]) meshUniforms[k].value = Array.from({ length: VDT.S }, () => new THREE.Vector4());
+// two compiled variants (TEX 0 = clay mesh, TEX 1 = view-dependent textured): the clay one stays light on registers
+const makeMeshMat = tex => new THREE.ShaderMaterial({
+  uniforms: meshUniforms, side: THREE.DoubleSide,
+  defines: { S: VDT.S, TOPM: VDT.TOPM, K: VDT.K, TEX: tex },
+  vertexShader: MESH_VS,
+  fragmentShader: /* glsl */`
+    precision highp sampler2DArray;
+    #define BIG 1e30
+    uniform vec3 uEye, uCenter; uniform int uCount;
+    uniform vec4 uR0[S]; uniform vec4 uR1[S]; uniform vec4 uR2[S]; uniform vec4 uIntr[S]; uniform vec4 uPos[S]; uniform vec4 uMeta[S];
+    uniform sampler2DArray uPhotos; uniform sampler2DArray uDepth; uniform vec2 uDepthSize;
+    uniform float uHasDepth, uCut, uReveal, uDebug, uEps, uWindow, uResW, uLambda, uBiasC, uBiasS;
+    varying vec3 vW; varying vec3 vN; varying vec4 vCol; varying float vSel;
+    ${HI_GLSL}
+    vec3 proj(int s, vec3 p) { vec4 q = vec4(p, 1.0); return vec3(dot(uR0[s], q), dot(uR1[s], q), dot(uR2[s], q)); }
+    // camera space -> (u, v) in 0..1, v down (ARKit camera looks down -Z)
+    vec2 puv(int s, vec3 pc) { float z = -pc.z; return vec2(uIntr[s].x * pc.x / z + uIntr[s].z, -uIntr[s].y * pc.y / z + uIntr[s].w); }
+    float visib(float layer, vec2 uv, float z, float bias) {
+      // depth maps are rendered with image-top at the framebuffer top, i.e. texel row = (1 - v) * H
+      vec2 f = vec2(uv.x, 1.0 - uv.y) * uDepthSize - 0.5;
+      vec2 i0 = floor(f), fr = f - i0;
+      ivec2 mx = ivec2(uDepthSize) - 1, a = clamp(ivec2(i0), ivec2(0), mx), b = clamp(ivec2(i0) + 1, ivec2(0), mx);
+      int L = int(layer + 0.5);
+      vec4 d = vec4(texelFetch(uDepth, ivec3(a.x, a.y, L), 0).r, texelFetch(uDepth, ivec3(b.x, a.y, L), 0).r,
+                    texelFetch(uDepth, ivec3(a.x, b.y, L), 0).r, texelFetch(uDepth, ivec3(b.x, b.y, L), 0).r);
+      d = mix(d, vec4(1e5), step(d, vec4(0.0)));   // nothing drawn there = visible
+      vec4 v = clamp(1.0 - (z - d - bias) / bias, 0.0, 1.0);
+      return mix(mix(v.x, v.y, fr.x), mix(v.z, v.w, fr.x), fr.y);
+    }
+    vec3 hashColor(float i) { uint h = uint(i) * 2654435761u; return mix(vec3(0.25), vec3(float((h >> 8) & 255u), float((h >> 16) & 255u), float((h >> 24) & 255u)) / 255.0, 0.85); }
+    void main() {
+      vec3 P = vW, dPx = dFdx(P), dPy = dFdy(P);
+      float footEye = max(max(length(dPx), length(dPy)), 1e-5);
+      float rr = distance(P, uCenter);
+      if (rr > uReveal) discard;
+      float rim = 1.0 - smoothstep(0.0, 0.08, uReveal - rr);
+      vec3 toEye = uEye - P; float dEye = length(toEye); vec3 vEye = dEye > 1e-6 ? toEye / dEye : vec3(0.0, 1.0, 0.0);
+      vec3 N = vN; float nl = length(N);
+      if (nl > 1e-6) N /= nl; else { vec3 gn = cross(dPx, dPy); N = length(gn) > 1e-12 ? normalize(gn) : vEye; }
+      if (dot(N, vEye) < 0.0) {
+        // ARKit normals face the side the scanner saw: from outside the room that's a wall's back -> cut away (dollhouse)
+        if (uCut > 0.5 && nl > 1e-6) discard;
+        N = -N;
+      }
+      float lambert = clamp(dot(N, normalize(vec3(0.3, 1.0, 0.4))), 0.0, 1.0);
+      float rimL = pow(1.0 - clamp(dot(N, vEye), 0.0, 1.0), 3.0);
+      vec3 fallback;
+      if (vCol.a > 0.5) {
+        float ly = dot(vCol.rgb, vec3(0.2126, 0.7152, 0.0722));
+        fallback = mix(vec3(ly), vCol.rgb, 0.7) * (0.85 + 0.15 * lambert);
+      } else {
+        fallback = vec3(0.72, 0.70, 0.78) * (0.35 + 0.65 * lambert) + vec3(0.55, 0.45, 0.95) * 0.25 * rimL;
+      }
+      vec3 color = fallback;
+#if TEX == 0
+      {
+        // mesh mode: faceted clay (per-triangle normal shows the triangulation), lightly tinted by the scan colour
+        vec3 fn = normalize(cross(dPx, dPy)); if (dot(fn, vEye) < 0.0) fn = -fn;
+        float fl = clamp(dot(fn, normalize(vec3(0.35, 1.0, 0.5))), 0.0, 1.0), fk = clamp(dot(fn, normalize(vec3(-0.6, 0.2, -0.4))), 0.0, 1.0);
+        float frim = pow(1.0 - clamp(dot(fn, vEye), 0.0, 1.0), 2.5);
+        float ly = dot(vCol.rgb, vec3(0.2126, 0.7152, 0.0722));
+        vec3 base = vCol.a > 0.5 ? mix(vec3(0.5, 0.49, 0.56), mix(vec3(ly), vCol.rgb, 0.6) * 1.1, 0.45) : vec3(0.5, 0.49, 0.56);
+        color = base * (0.22 + 0.8 * fl) + vec3(0.55, 0.36, 1.0) * 0.12 * fk + vec3(0.55, 0.36, 1.0) * 0.4 * frim;
+      }
+#else
+      if (uCount > 0) {
+        // ---- pass 1: geometric ULR penalties, keep TOPM best ----
+        float bp[TOPM]; float bg[TOPM]; int bi[TOPM];
+        for (int j = 0; j < TOPM; ++j) { bp[j] = BIG; bg[j] = 0.0; bi[j] = 0; }
+        for (int s = 0; s < S; ++s) {
+          if (s >= uCount) break;
+          float wgt = uMeta[s].y; if (wgt <= 1e-3) continue;
+          vec3 pc = proj(s, P); float z = -pc.z; if (z < 0.05) continue;
+          vec2 uv = puv(s, pc); if (any(lessThanEqual(uv, vec2(0.0))) || any(greaterThanEqual(uv, vec2(1.0)))) continue;
+          vec3 toCam = uPos[s].xyz - P; float dCam = length(toCam); if (dCam < 1e-4) continue;
+          vec3 vCam = toCam / dCam; float facing = dot(N, vCam); if (facing <= 0.03) continue;
+          vec2 e2 = min(uv, 1.0 - uv);
+          float edge = smoothstep(0.0, 0.05, e2.x) * smoothstep(0.0, 0.05, e2.y);
+          float g = min(wgt * smoothstep(0.03, 0.35, facing) * edge, 1.0); if (g <= 1e-3) continue;
+          float pAng = length(vEye - vCam);
+          float footPhoto = dCam / (uPos[s].w * max(facing, 0.15));
+          float p = pAng + uResW * max(0.0, log2(footPhoto / footEye)) + uLambda * (1.0 / g - 1.0);
+          if (p < bp[TOPM - 1]) {
+            bp[TOPM - 1] = p; bg[TOPM - 1] = g; bi[TOPM - 1] = s;
+            for (int j = TOPM - 1; j > 0; --j) if (bp[j] < bp[j - 1]) {
+              float tp = bp[j]; bp[j] = bp[j - 1]; bp[j - 1] = tp; float tg = bg[j]; bg[j] = bg[j - 1]; bg[j - 1] = tg;
+              int ti = bi[j]; bi[j] = bi[j - 1]; bi[j - 1] = ti; }
+          }
+        }
+        // ---- pass 2: occlusion against the baked depth maps, keep K + 1 best ----
+        float fp[K + 1]; float fg[K + 1]; int fi[K + 1];
+        for (int j = 0; j <= K; ++j) { fp[j] = BIG; fg[j] = 0.0; fi[j] = 0; }
+        int nVis = 0;
+        for (int j = 0; j < TOPM; ++j) {
+          if (!(bp[j] < 1e29) || bp[j] >= fp[K]) break;   // occlusion only adds penalty: nothing later can make the cut
+          float p = bp[j], g = bg[j]; int s = bi[j];
+          if (uHasDepth > 0.5) {
+            vec3 pc = proj(s, P); float z = -pc.z; vec2 uv = puv(s, pc);
+            float c = clamp(dot(N, normalize(uPos[s].xyz - P)), 0.15, 1.0);
+            float tanT = sqrt(max(1.0 - c * c, 0.0)) / c;
+            float texel = z / max(uIntr[s].x * uDepthSize.x, 1.0);
+            float vis = visib(uMeta[s].x, uv, z, uBiasC + uBiasS * z + 1.5 * texel * tanT);
+            if (vis <= 1e-3) continue;
+            p += uLambda * (1.0 / vis - 1.0) / g; g *= vis;
+          }
+          nVis++;
+          if (p < fp[K]) {
+            fp[K] = p; fg[K] = g; fi[K] = s;
+            for (int k = K; k > 0; --k) if (fp[k] < fp[k - 1]) {
+              float tp = fp[k]; fp[k] = fp[k - 1]; fp[k - 1] = tp; float tg = fg[k]; fg[k] = fg[k - 1]; fg[k - 1] = tg;
+              int ti = fi[k]; fi[k] = fi[k - 1]; fi[k - 1] = ti; }
+          }
+        }
+        if (nVis > 0) {
+          float t = fp[0] + uWindow; if (fp[K] < 1e29) t = min(t, fp[K]);
+          vec3 acc = vec3(0.0); float wsum = 0.0, conf = 0.0, wBest = -1.0; int best = fi[0];
+          for (int k = 0; k < K; ++k) {
+            if (!(fp[k] < t)) break;
+            float w = (1.0 - fp[k] / t) / (fp[k] + uEps); if (w <= 0.0) continue;
+            int s = fi[k];
+            vec3 pc = proj(s, P); vec2 uv = puv(s, pc);
+            vec3 pcx = proj(s, P + dPx), pcy = proj(s, P + dPy);
+            vec2 gx = -pcx.z > 1e-3 ? puv(s, pcx) - uv : vec2(0.0), gy = -pcy.z > 1e-3 ? puv(s, pcy) - uv : vec2(0.0);
+            vec3 c = textureGrad(uPhotos, vec3(uv, uMeta[s].x), gx, gy).rgb * uMeta[s].z;
+            acc += c * w; wsum += w; conf = max(conf, fg[k]);
+            if (w > wBest) { wBest = w; best = s; }
+          }
+          if (wsum > 1e-8) {
+            vec3 tex = acc / wsum;
+            if (uDebug > 0.5) tex = mix(tex, hashColor(uMeta[best].x), 0.45);
+            color = mix(fallback, tex, smoothstep(0.0, 0.35, conf));
+          }
+        }
+      }
+#endif
+      color = highlight(color, vSel, pow(1.0 - clamp(dot(N, vEye), 0.0, 1.0), 2.0));
+      color = mix(color, vec3(0.78, 1.0, 0.24) * 2.0, rim);
+      gl_FragColor = vec4(max(color, 0.0), 1.0);
+      #include <colorspace_fragment>
+    }`,
+});
+const meshMat = makeMeshMat(1), clayMat = makeMeshMat(0);
+let mesh = null, M = null;   // M: {V, T, pos (Float32 stride 6), index, colors}
+
+// mesh.bin: UInt32 V, UInt32 I, V x (pos3 + normal3 float32), I x uint32.  mesh.mo (meshopt, cloud/FORMATS.md) needs
+// web-loaders/loaders.js (parseMeshMO(buf) -> {positions, normals, indices}); without it the viewer falls back to mesh.bin.
+async function fetchMesh() {
+  for (const src of SpaceAPI.meshSources(SID)) {
+    try {
+      if (src.format === "mo") {
+        const L = await sharedLoaders(), parse = L?.parseMeshMO; if (!parse) continue;
+        const r = await fetch(src.url); if (!r.ok) continue;
+        const o = await parse(await r.arrayBuffer());
+        const V = o.positions.length / 3, vf = new Float32Array(V * 6);
+        for (let v = 0; v < V; v++) for (let k = 0; k < 3; k++) { vf[v * 6 + k] = o.positions[v * 3 + k]; vf[v * 6 + 3 + k] = o.normals ? o.normals[v * 3 + k] : 0; }
+        const idx = o.indices ?? o.index;
+        return { V, vf, index: idx instanceof Uint32Array ? idx : Uint32Array.from(idx), needNormals: !o.normals };
+      }
+      const r = await fetch(src.url); if (!r.ok) continue;
+      const buf = await r.arrayBuffer();
+      const [V, I] = new Uint32Array(buf, 0, 2);
+      if (!V || 8 + V * 24 + I * 4 > buf.byteLength) continue;
+      return { V, vf: new Float32Array(buf, 8, V * 6), index: new Uint32Array(buf, 8 + V * 24, I) };
+    } catch (e) { console.warn("mesh", src.url, e); }
+  }
+  return null;
+}
+async function loadMesh() {
+  const got = await fetchMesh(); if (!got) return false;
+  const { V, vf, index } = got, I = index.length;
+  const ib = new THREE.InterleavedBuffer(vf, 6);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.InterleavedBufferAttribute(ib, 3, 0));
+  g.setAttribute("normal", new THREE.InterleavedBufferAttribute(ib, 3, 3));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  if (got.needNormals) g.computeVertexNormals();   // writes into the interleaved normal slots of vf
+  const colors = meshColors(vf, V);
+  g.setAttribute("acol", new THREE.BufferAttribute(colors, 4));
+  g.setAttribute("alabel", new THREE.BufferAttribute(new Float32Array(V).fill(-7), 1));
+  g.computeBoundingSphere();
+  mesh = new THREE.Mesh(g, meshMat); mesh.frustumCulled = false;
+  M = { V, T: I / 3, vf, index, colors, geo: g };
+  return true;
+}
+
+// per-vertex colour from the point cloud (4 cm voxel average, 27-neighbour fallback); a = 1 where known
+function meshColors(vf, V) {
+  const out = new Float32Array(V * 4); if (!P) return out;
+  const cell = 0.04, key = (x, y, z) => (x + 1024) + (y + 1024) * 2048 + (z + 1024) * 4194304;
+  const map = new Map(), acc = [];
+  for (let i = 0; i < P.n; i++) {
+    const k = key(Math.floor(P.pos[i * 3] / cell), Math.floor(P.pos[i * 3 + 1] / cell), Math.floor(P.pos[i * 3 + 2] / cell));
+    let j = map.get(k); if (j === undefined) { j = acc.length; map.set(k, j); acc.push(0, 0, 0, 0); }
+    acc[j] += P.col[i * 3]; acc[j + 1] += P.col[i * 3 + 1]; acc[j + 2] += P.col[i * 3 + 2]; acc[j + 3]++;
+  }
+  for (let v = 0; v < V; v++) {
+    const x = Math.floor(vf[v * 6] / cell), y = Math.floor(vf[v * 6 + 1] / cell), z = Math.floor(vf[v * 6 + 2] / cell);
+    let j = map.get(key(x, y, z)), r = 0, g = 0, b = 0, n = 0;
+    if (j !== undefined) { r = acc[j]; g = acc[j + 1]; b = acc[j + 2]; n = acc[j + 3]; }
+    else for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      const q = map.get(key(x + dx, y + dy, z + dz)); if (q === undefined) continue;
+      r += acc[q]; g += acc[q + 1]; b += acc[q + 2]; n += acc[q + 3];
+    }
+    if (n > 0) { out[v * 4] = r / n; out[v * 4 + 1] = g / n; out[v * 4 + 2] = b / n; out[v * 4 + 3] = 1; }
+  }
+  return out;
+}
+
+// ---------- photos: texture array + baked depth maps ----------
+let photos = [];               // usable photo infos
+let photoTex = null, depthRT = null, photoProg = { done: 0, total: 0 };
+const TEXW = MOBILE ? 768 : 1024, TEXH = TEXW * 3 / 4, DEPTHW = 512, DEPTHH = 384, MAX_LAYERS = MOBILE ? 40 : 72;
+
+function photoInfo(p) {
+  const T = new THREE.Matrix4().fromArray(p.transform), W2C = T.clone().invert(), e = W2C.elements;
+  const row = r => new THREE.Vector4(e[r], e[4 + r], e[8 + r], e[12 + r]);
+  const intr = new THREE.Vector4(p.intrinsics[0] / p.width, p.intrinsics[1] / p.height, p.intrinsics[2] / p.width, p.intrinsics[3] / p.height);
+  const pos = new THREE.Vector3(p.transform[12], p.transform[13], p.transform[14]);
+  const fwd = new THREE.Vector3(-p.transform[8], -p.transform[9], -p.transform[10]).normalize();
+  const isHD = p.kind === "hd";
+  return { file: p.file, isHD, r0: row(0), r1: row(1), r2: row(2), intr, pos, fwd, target: pos.clone().addScaledVector(fwd, 1.5),
+           posRes: new THREE.Vector4(pos.x, pos.y, pos.z, intr.x * TEXW), quality: isHD ? 1 : 0.85, gain: 1, loaded: false, layer: 0 };
+}
+const ang = (a, b) => Math.acos(Math.min(1, Math.max(-1, a.dot(b))));
+// greedy farthest-point order over poses (metres + 0.5 m per radian), HD first: loading in this order fills coverage evenly
+function spreadOrder(list) {
+  if (!list.length) return [];
+  const d = (a, b) => a.pos.distanceTo(b.pos) + 0.5 * ang(a.fwd, b.fwd);
+  const first = Math.max(0, list.findIndex(p => p.isHD));
+  const order = [first], best = list.map(p => d(p, list[first]) + (p.isHD ? 0.6 : 0));
+  best[first] = -1;
+  while (order.length < list.length) {
+    let far = -1; for (let i = 0; i < list.length; i++) if (best[i] >= 0 && (far < 0 || best[i] > best[far])) far = i;
+    order.push(far); best[far] = -1;
+    for (let i = 0; i < list.length; i++) if (best[i] >= 0) best[i] = Math.min(best[i], d(list[i], list[far]) + (list[i].isHD ? 0.6 : 0));
+  }
+  return order.map(i => list[i]);
+}
+
+async function loadPhotos() {
+  const r = await fetch(FILE("photos.json")); if (!r.ok) return;
+  const raw = (await r.json()).filter(p => p.kind !== "sphere" && p.width > 0 && p.height > 0 && p.intrinsics?.length >= 4 && p.transform?.length >= 16 && p.intrinsics[0] > 0);
+  photos = spreadOrder(raw.map(photoInfo)).slice(0, Math.min(MAX_LAYERS, gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)));
+  if (!photos.length) return;
+  photos.forEach((p, i) => p.layer = i);
+  photoProg.total = photos.length;
+
+  // colour array: raw WebGL texStorage3D (sRGB, mipmapped), handed to three as an external texture
+  const levels = Math.floor(Math.log2(TEXW)) + 1, t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, levels, gl.SRGB8_ALPHA8, TEXW, TEXH, photos.length);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const aniso = gl.getExtension("EXT_texture_filter_anisotropic");
+  if (aniso) gl.texParameterf(gl.TEXTURE_2D_ARRAY, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  renderer.resetState();
+  photoTex = new THREE.DataArrayTexture(null, TEXW, TEXH, photos.length);
+  renderer.properties.get(photoTex).__webglTexture = t;   // version stays 0, so three only binds it
+  meshUniforms.uPhotos.value = photoTex;
+
+  bakeDepth();
+  photoTargets();
+  setTexProgress();
+
+  // stream photos in, a few at a time; each one becomes usable as soon as it is on the GPU
+  const refs = exposureRefs();
+  let next = 0, mipDirty = false, lastMip = 0;
+  const regenMips = () => { gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); renderer.resetState(); mipDirty = false; lastMip = performance.now(); };
+  const worker = async () => {
+    while (next < photos.length) {
+      const ph = photos[next++];
+      try {
+        const blob = await (await fetch(FILE(ph.file))).blob();
+        const bmp = await createImageBitmap(blob, { resizeWidth: TEXW, resizeHeight: TEXH, resizeQuality: "high", colorSpaceConversion: "none", premultiplyAlpha: "none" });
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, ph.layer, TEXW, TEXH, 1, gl.RGBA, gl.UNSIGNED_BYTE, bmp);
+        renderer.resetState();
+        ph.gain = exposureGain(ph, bmp, refs);
+        bmp.close();
+        mipDirty = true;
+        if (performance.now() - lastMip > 400) regenMips();
+        ph.loaded = true;
+      } catch (e) { console.warn("photo", ph.file, e); }
+      photoProg.done++; setTexProgress();
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  if (mipDirty) regenMips();
+}
+function setTexProgress() {
+  const { done, total } = photoProg;
+  $("texprog").textContent = total && done < total ? `${done}/${total}` : "";
+  if (done < total) $("bar").style.width = (done / total * 100) + "%"; else if (total) { $("bar").style.width = "100%"; setTimeout(() => $("bar").style.opacity = 0, 400); }
+}
+
+// one linear-depth map per photo, rasterised from its camera (occlusion test, like vdt_bake_vertex)
+function bakeDepth() {
+  if (!mesh || !photos.length) return;
+  const type = renderer.extensions.has("EXT_color_buffer_float") ? THREE.FloatType : THREE.HalfFloatType;
+  depthRT = new THREE.WebGLArrayRenderTarget(DEPTHW, DEPTHH, photos.length, { type, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true, generateMipmaps: false });
+  // WebGLArrayRenderTarget replaces its texture and drops these options: set them on the texture itself
+  Object.assign(depthRT.texture, { type, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
+  const bu = { uB0: { value: null }, uB1: { value: null }, uB2: { value: null }, uBI: { value: null }, uNear: { value: 0.03 }, uFar: { value: 60 } };
+  const bakeMat = new THREE.ShaderMaterial({
+    uniforms: bu, side: THREE.DoubleSide,
+    vertexShader: /* glsl */`
+      uniform vec4 uB0, uB1, uB2, uBI; uniform float uNear, uFar; varying float vZ;
+      void main() {
+        vec4 p = vec4(position, 1.0);
+        vec3 pc = vec3(dot(uB0, p), dot(uB1, p), dot(uB2, p)); float z = -pc.z; vZ = z;
+        // ndc.x = 2u - 1, ndc.y = 1 - 2v (u = fx x/z + cx, v = -fy y/z + cy, normalised); clip = ndc * z
+        gl_Position = vec4(2.0 * (uBI.x * pc.x + uBI.z * z) - z, z - 2.0 * (-uBI.y * pc.y + uBI.w * z),
+                           (z - uNear) * (uFar / (uFar - uNear)) * 2.0 - z, z);
+      }`,
+    fragmentShader: `varying float vZ; void main() { gl_FragColor = vec4(vZ, 0.0, 0.0, 1.0); }`,
+  });
+  const bs = new THREE.Scene(), bm = new THREE.Mesh(M.geo, bakeMat); bm.frustumCulled = false; bs.add(bm);
+  const prevClear = renderer.getClearColor(new THREE.Color()), prevAlpha = renderer.getClearAlpha(), bg = scene.background;
+  renderer.setClearColor(0x000000, 0);
+  photos.forEach((ph, i) => {
+    bu.uB0.value = ph.r0; bu.uB1.value = ph.r1; bu.uB2.value = ph.r2; bu.uBI.value = ph.intr;
+    renderer.setRenderTarget(depthRT, i); renderer.clear(); renderer.render(bs, cam);
+  });
+  renderer.setRenderTarget(null); renderer.setClearColor(prevClear, prevAlpha); scene.background = bg;
+  bakeMat.dispose();
+  meshUniforms.uDepth.value = depthRT.texture; meshUniforms.uDepthSize.value.set(DEPTHW, DEPTHH); meshUniforms.uHasDepth.value = 1;
+}
+
+// where each photo looks at: front-ish depth of mesh vertices in the centre of its frame (for CPU relevance)
+function photoTargets() {
+  if (!M) return;
+  const step = Math.max(1, M.V / 6000 | 0), v = new THREE.Vector4();
+  for (const ph of photos) {
+    const zs = [];
+    for (let i = 0; i < M.V; i += step) {
+      v.set(M.vf[i * 6], M.vf[i * 6 + 1], M.vf[i * 6 + 2], 1);
+      const x = ph.r0.dot(v), y = ph.r1.dot(v), z = -ph.r2.dot(v); if (z < 0.1) continue;
+      const u = ph.intr.x * x / z + ph.intr.z, w = -ph.intr.y * y / z + ph.intr.w;
+      if (u > 0.25 && u < 0.75 && w > 0.25 && w < 0.75) zs.push(z);
+    }
+    if (zs.length < 10) continue;
+    zs.sort((a, b) => a - b);
+    ph.target = ph.pos.clone().addScaledVector(ph.fwd, Math.min(8, zs[zs.length * 0.3 | 0]));
+  }
+}
+
+// exposure match to the scan's colours (median linear ratio, partial correction), like SpaceTextureBank.loadSlice
+function exposureRefs() {
+  if (!M) return [];
+  const out = [], step = Math.max(1, M.V / 3000 | 0);
+  for (let i = 0; i < M.V; i += step) if (M.colors[i * 4 + 3] > 0) {
+    const c = M.colors;
+    out.push({ p: new THREE.Vector4(M.vf[i * 6], M.vf[i * 6 + 1], M.vf[i * 6 + 2], 1), n: new THREE.Vector3(M.vf[i * 6 + 3], M.vf[i * 6 + 4], M.vf[i * 6 + 5]),
+               luma: 0.2126 * c[i * 4] + 0.7152 * c[i * 4 + 1] + 0.0722 * c[i * 4 + 2] });
+  }
+  return out;
+}
+const gainCanvas = new OffscreenCanvas(128, 96), gainCtx = gainCanvas.getContext("2d", { willReadFrequently: true });
+function exposureGain(ph, bmp, refs) {
+  if (refs.length < 40) return 1;
+  gainCtx.drawImage(bmp, 0, 0, 128, 96);
+  const px = gainCtx.getImageData(0, 0, 128, 96).data, tmp = new THREE.Vector3(), ratios = [];
+  for (const r of refs) {
+    const x = ph.r0.dot(r.p), y = ph.r1.dot(r.p), z = -ph.r2.dot(r.p);
+    if (z < 0.1 || r.n.dot(tmp.copy(ph.pos).sub(r.p)) <= 0) continue;
+    const u = ph.intr.x * x / z + ph.intr.z, v = -ph.intr.y * y / z + ph.intr.w;
+    if (u < 0.03 || u > 0.97 || v < 0.03 || v > 0.97) continue;
+    const o = ((v * 96 | 0) * 128 + (u * 128 | 0)) * 4, l = 0.299 * px[o] + 0.587 * px[o + 1] + 0.114 * px[o + 2];
+    if (l <= 12 || l >= 245 || r.luma <= 0) continue;
+    ratios.push(r.luma / lin(l));
+  }
+  if (ratios.length < 30) return 1;
+  ratios.sort((a, b) => a - b);
+  return Math.pow(Math.min(1.5, Math.max(0.67, ratios[ratios.length >> 1])), 0.7);
+}
+
+// per-frame CPU pre-selection with hysteresis and temporal fades (SpaceTextureBank.update/score)
+let slots = [], lastSel = 0;
+const _f = new THREE.Vector3(), _t = new THREE.Vector3();
+function updateSlots(now) {
+  const dt = Math.min(0.1, (now - lastSel) / 1000); lastSel = now;
+  const eye = cam.position; cam.getWorldDirection(_f);
+  const active = new Set(slots.filter(s => s.active).map(s => s.ph));
+  const scored = [];
+  for (const ph of photos) {
+    if (!ph.loaded) continue;
+    _t.copy(ph.target).sub(eye); const lT = _t.length();
+    const aT = lT > 1e-4 ? ang(_t.divideScalar(lT), _f) : 0;
+    let s = 0.8 * ang(ph.fwd, _f) + 0.5 * ph.pos.distanceTo(eye) + 1.5 * Math.max(0, aT - 0.55) + (ph.isHD ? 0 : 0.15) + (1 - ph.quality) * 0.3;
+    if (active.has(ph)) s -= 0.12;
+    scored.push([ph, s]);
+  }
+  scored.sort((a, b) => a[1] - b[1]);
+  const chosen = new Set(scored.slice(0, VDT.targetK).map(x => x[0]));
+  for (const s of slots) s.active = chosen.has(s.ph);
+  for (const ph of chosen) if (!slots.some(s => s.ph === ph)) slots.push({ ph, fade: 0, active: true });
+  const step = Math.min(1, VDT.fadeRate * dt);
+  for (const s of slots) s.fade = Math.min(1, Math.max(0, s.fade + (s.active ? step : -step)));
+  slots = slots.filter(s => s.active || s.fade > 0);
+  if (slots.length > VDT.S) {
+    const leavers = slots.filter(s => !s.active).sort((a, b) => a.fade - b.fade).slice(0, slots.length - VDT.S);
+    slots = slots.filter(s => !leavers.includes(s));
+  }
+  const u = meshUniforms;
+  slots.forEach((s, i) => {
+    const ph = s.ph, x = s.fade;
+    u.uR0.value[i].copy(ph.r0); u.uR1.value[i].copy(ph.r1); u.uR2.value[i].copy(ph.r2); u.uIntr.value[i].copy(ph.intr); u.uPos.value[i].copy(ph.posRes);
+    u.uMeta.value[i].set(ph.layer, ph.quality * x * x * (3 - 2 * x), ph.gain, 0);
+  });
+  u.uCount.value = slots.length;
+}
+
+// ---------- objects: segments (points/triangles) or detection boxes ----------
+let agentColor = null, userPicked = false, objects = [], focus = -1, selected = -1, hovered = -1, agentFocus = -1, segSig = "", detBoxes = [];
+const labelValue = (o, i, numeric) => numeric ? Number(o.id) : i + 1;
+
+let pointsReady; const pointsLoaded = new Promise(r => pointsReady = r);
+async function loadDetections() {
+  await pointsLoaded;
+  if (segSig) return;
+  const r = await fetch(SpaceAPI.detectionsUrl(SID)); if (!r.ok) return;
+  const objs = ((await r.json()).objects || []).map((o, src) => ({ ...o, src })).filter(o => o.center && o.size).sort((a, b) => (b.score || 0) - (a.score || 0));
+  if (segSig) return;
+  setObjects(objs.map((o, i) => ({ label: o.label, score: o.score, views: o.views, center: o.center, size: o.size, color: PAL[i % PAL.length], value: null, src: o.src, id: o.id })), "detections");
+}
+
+async function pollSegments() {
+  try {
+    const r = await fetch(FILE("segments.json"), { cache: "no-store" });
+    if (r.ok) {
+      const txt = await r.text();
+      if (txt !== segSig) {
+        const seg = JSON.parse(txt), objs = seg.objects || [];
+        if (objs.length) { await applySegments(seg); segSig = txt; }
+      }
+    }
+  } catch (e) { console.warn("segments", e); }
+  setTimeout(pollSegments, segSig ? 15000 : 4000);
+}
+
+async function applySegments(seg) {
+  const objs = seg.objects;
+  const numeric = objs.every(o => Number.isInteger(Number(o.id)) && o.id !== null && o.id !== "");
+  const getU16 = async f => { const r = await fetch(FILE(f), { cache: "no-store" }); if (!r.ok) return null; const b = await r.arrayBuffer(); return new Uint16Array(b, 0, b.byteLength >> 1); };
+  const [pl, ml] = await Promise.all([getU16(seg.point_labels || "point_labels.bin"), getU16(seg.mesh_labels || "mesh_labels.bin")]);
+  let pointsOK = false, meshOK = false;
+  if (pl && points && pl.length === P.n) {
+    const a = points.geometry.getAttribute("alabel"); for (let i = 0; i < P.n; i++) a.array[i] = pl[i]; a.needsUpdate = true; pointsOK = true;
+  }
+  if (ml && M && ml.length === M.T) {
+    // triangle labels -> vertex labels (first labelled triangle wins; boundary triangles blend half-lit)
+    const a = M.geo.getAttribute("alabel"); a.array.fill(-7);
+    for (let t = 0; t < M.T; t++) { const l = ml[t]; if (!l || l === 65535) continue;
+      for (let k = 0; k < 3; k++) { const v = M.index[t * 3 + k]; if (a.array[v] < 0) a.array[v] = l; } }
+    a.needsUpdate = true; meshOK = true;
+  } else if (pl && !pointsOK) console.warn("point_labels.bin does not match points.bin order/length; using boxes");
+  for (const b of detBoxes) scene.remove(b); detBoxes = [];
+  setObjects(objs.map((o, i) => ({ label: o.label, score: o.score, views: o.views, center: o.center, size: o.size,
+    color: o.color || PAL[i % PAL.length], value: labelValue(o, i, numeric), pointsOK, meshOK, id: o.id, src: i })), "segments");
+}
+
+function setObjects(list, source) {
+  objects = list; selected = hovered = agentFocus = -1; applyFocus();
+  const ol = $("olist"); ol.innerHTML = "";
+  $("objs").classList.toggle("empty", !list.length);
+  $("ocount").textContent = list.length ? `${list.length}${source === "detections" ? " · boxes" : ""}` : "";
+  list.forEach((o, i) => {
+    o.emoji = emojiFor(o.label);
+    const el = document.createElement("div"); el.className = "obj"; el.style.setProperty("--c", o.color);
+    el.innerHTML = `<div class="em">${o.emoji}</div><div class="nm"></div><div class="sc">${o.score != null ? Math.round(o.score * 100) + "%" : ""}</div>`;
+    el.querySelector(".nm").textContent = o.label;
+    el.onmouseenter = () => { hovered = i; applyFocus(); };
+    el.onmouseleave = () => { hovered = -1; applyFocus(); };
+    el.onclick = () => { userPicked = true; select(selected === i ? -1 : i, true); };
+    ol.appendChild(el); o.el = el;
+  });
+  if (Q.get("sel") != null && !userPicked) {   // ?sel=<label|id> preselects (until the user picks something)
+    const s = Q.get("sel").toLowerCase(); const i = list.findIndex(o => String(o.label).toLowerCase().includes(s) || String(o.id) === s);
+    if (i >= 0) select(i, !Q.has("cam"));
+  }
+  window.dispatchEvent(new CustomEvent("space:objects", { detail: list }));
+}
+
+// box edges for detection-only objects (focused one only)
+const boxGroup = new THREE.Group(); scene.add(boxGroup);
+function applyFocus() {
+  focus = hovered >= 0 ? hovered : agentFocus >= 0 ? agentFocus : selected;
+  objects.forEach((o, i) => o.el?.classList.toggle("on", i === focus || i === selected));
+  boxGroup.clear();
+  const o = objects[focus];
+  pointsMat.uniforms.uHiMode.value = meshUniforms.uHiMode.value = 0;
+  if (!o) return;
+  U.uHiColor.value.set(focus === agentFocus && hovered < 0 && agentColor ? agentColor : o.color);
+  const pad = 0.04;
+  U.uBoxMin.value.set(o.center[0] - o.size[0] / 2 - pad, o.center[1] - o.size[1] / 2 - pad, o.center[2] - o.size[2] / 2 - pad);
+  U.uBoxMax.value.set(o.center[0] + o.size[0] / 2 + pad, o.center[1] + o.size[1] / 2 + pad, o.center[2] + o.size[2] / 2 + pad);
+  U.uHi.value = o.value ?? -1;
+  pointsMat.uniforms.uHiMode.value = o.pointsOK ? 1 : 2;
+  meshUniforms.uHiMode.value = o.meshOK ? 1 : 2;
+  if (o.value == null) {
+    const geo = new THREE.BoxGeometry(...o.size);
+    const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: o.color, transparent: true, opacity: 0.9 }));
+    e.position.set(...o.center); boxGroup.add(e);
+  }
+}
+let camAnim = null;
+const ORBIT_SEL_SPEED = 0.35;   // ~3 min per turn: slow showcase orbit after a pick
+function select(i, fly) {
+  selected = i; applyFocus();
+  const o = objects[i];
+  if (o) {
+    o.el?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+    if (fly) {
+      ctl.autoRotate = false;
+      const to = new THREE.Vector3(...o.center), dir = cam.position.clone().sub(ctl.target).normalize();
+      const dist = THREE.MathUtils.clamp(Math.max(...o.size) * 2.6, 0.9, cam.position.distanceTo(ctl.target));
+      // fly in, then slow orbit around the picked object (stops on drag or deselect)
+      camAnim = { t0: performance.now(), dur: 900, orbit: !Q.has("norot"), fromT: ctl.target.clone(), toT: to, fromP: cam.position.clone(), toP: to.clone().addScaledVector(dir, dist) };
+    }
+  } else if (ctl.autoRotateSpeed === ORBIT_SEL_SPEED) { ctl.autoRotate = false; ctl.autoRotateSpeed = 0.5; }
+  window.dispatchEvent(new CustomEvent("space:select", { detail: o || null }));
+}
+
+// ---------- GPU picking: 1 px render of world position + label under the pointer ----------
+const pickRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, depthBuffer: true });
+const pickMat = new THREE.ShaderMaterial({
+  uniforms: { ...U, uEye: meshUniforms.uEye, uSize: pointsMat.uniforms.uSize, uPts: { value: 0 } }, side: THREE.DoubleSide,
+  vertexShader: /* glsl */`
+    attribute float alabel; uniform float uSize, uScale, uPts; varying vec3 vW; varying vec3 vN; varying float vL;
+    void main() { vW = (modelMatrix * vec4(position, 1.0)).xyz; vN = uPts > 0.5 ? vec3(0.0) : normal; vL = alabel;
+      vec4 mv = viewMatrix * vec4(vW, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = max(3.0, uSize * uScale / -mv.z * 2.0); }`,
+  fragmentShader: /* glsl */`
+    uniform vec3 uEye, uCenter; uniform float uCut, uReveal; varying vec3 vW; varying vec3 vN; varying float vL;
+    void main() { if (distance(vW, uCenter) > uReveal) discard;
+      if (uCut > 0.5 && length(vN) > 1e-6 && dot(vN, uEye - vW) < 0.0) discard;
+      gl_FragColor = vec4(vW, vL + 10.0); }`,
+});
+const pickScene = new THREE.Scene(), pickBuf = new Float32Array(4);
+function pickAt(cx, cy) {
+  pickScene.clear();
+  const src = mode === "points" ? points : mesh; if (!src) return null;
+  const o = src.isPoints ? new THREE.Points(src.geometry, pickMat) : new THREE.Mesh(src.geometry, pickMat);
+  pickMat.uniforms.uPts.value = src.isPoints ? 1 : 0; o.frustumCulled = false; pickScene.add(o);
+  const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
+  cam.setViewOffset(w, h, cx, cy, 1, 1);
+  const prev = renderer.getClearAlpha(); renderer.setClearColor(0x000000, 0);
+  renderer.setRenderTarget(pickRT); renderer.clear(); renderer.render(pickScene, cam);
+  renderer.readRenderTargetPixels(pickRT, 0, 0, 1, 1, pickBuf);
+  renderer.setRenderTarget(null); cam.clearViewOffset(); renderer.setClearColor(0x000000, prev);
+  if (pickBuf[3] < 1) return null;
+  return { p: new THREE.Vector3(pickBuf[0], pickBuf[1], pickBuf[2]), label: Math.round(pickBuf[3] - 10) };
+}
+function objectAt(cx, cy) {
+  const h = pickAt(cx, cy); if (!h) return -1;
+  const byLabel = objects.findIndex(o => o.value != null && o.value === h.label && (mode === "points" ? o.pointsOK : o.meshOK));
+  if (byLabel >= 0) return byLabel;
+  let best = -1, bestVol = Infinity;   // boxes: smallest one containing the hit
+  objects.forEach((o, i) => {
+    if (o.value != null && (mode === "points" ? o.pointsOK : o.meshOK)) return;
+    const pad = 0.05, inside = [0, 1, 2].every(k => Math.abs(h.p.getComponent(k) - o.center[k]) <= o.size[k] / 2 + pad);
+    const vol = o.size[0] * o.size[1] * o.size[2];
+    if (inside && vol < bestVol) { best = i; bestVol = vol; }
+  });
+  return best;
+}
+let downAt = null, hoverTimer = 0;
+renderer.domElement.addEventListener("pointerdown", e => downAt = [e.clientX, e.clientY, performance.now()]);
+renderer.domElement.addEventListener("pointerup", e => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6 || performance.now() - downAt[2] > 500) return;
+  const i = objectAt(e.clientX, e.clientY); userPicked = true; select(i === selected ? -1 : i, true);
+});
+renderer.domElement.addEventListener("pointermove", e => {
+  if (e.pointerType !== "mouse" || e.buttons) return;
+  clearTimeout(hoverTimer);
+  hoverTimer = setTimeout(() => { const i = objectAt(e.clientX, e.clientY); if (i !== hovered) { hovered = i; applyFocus(); }
+    renderer.domElement.style.cursor = i >= 0 ? "pointer" : ""; }, 70);
+});
+renderer.domElement.addEventListener("pointerleave", () => { clearTimeout(hoverTimer); if (hovered >= 0) { hovered = -1; applyFocus(); } });
+
+// ---------- modes ----------
+let mode = "points";
+function setMode(m) {
+  if ((m === "mesh" || m === "tex") && !mesh) m = "points";
+  const first = m !== "points" && !mesh.parent;
+  mode = m;
+  if (points) points.visible = m === "points";
+  if (mesh) {
+    if (!mesh.parent) scene.add(mesh);
+    mesh.visible = m !== "points";
+    mesh.material = m === "tex" ? meshMat : clayMat;
+  }
+  if (first) reveal(mesh);
+  document.querySelectorAll("#modes button").forEach(b => b.classList.toggle("on", b.dataset.m === m));
+  window.dispatchEvent(new CustomEvent("space:mode", { detail: m }));
+}
+document.querySelectorAll("#modes button").forEach(b => b.onclick = () => setMode(b.dataset.m));
+addEventListener("keydown", e => { if (e.target.closest?.("input,textarea")) return;
+  const m = { 1: "points", 2: "mesh", 3: "tex" }[e.key]; if (m) setMode(m); if (e.key === "Escape") select(-1); });
+
+let revealT0 = -1, revealR = 1;
+function reveal() { revealT0 = performance.now(); revealR = P ? Math.hypot(P.hi[0] - P.lo[0], P.hi[1] - P.lo[1], P.hi[2] - P.lo[2]) * 0.6 + 0.3 : 6; }
+
+function camFromQuery() {
+  const c = (Q.get("cam") || "").split(",").map(Number);
+  if (c.length !== 6 || c.some(isNaN)) return false;
+  cam.position.set(c[0], c[1], c[2]); ctl.target.set(c[3], c[4], c[5]); ctl.update(); ctl.autoRotate = false; return true;
+}
+
+// ---------- status ----------
+async function pollStatus() {
+  try {
+    const s = await (await fetch(API)).json();
+    const extra = [M ? `${(M.T / 1000).toFixed(0)}k triangles` : "", photos.length ? `${photos.length} photos` : ""].filter(Boolean).join(" · ");
+    $("state").innerHTML = `<b></b> · <span></span>`;
+    $("state").querySelector("b").textContent = s.name || "space";
+    spaceName = s.name || "a room"; document.title = `${spaceName} · Space Cloud`;
+    $("state").querySelector("span").textContent = [s.state === "done" ? (s.message || "") : (s.message || s.state), extra].filter(Boolean).join(" · ");
+    if (s.state !== "done" && s.state !== "failed") { $("bar").style.width = (s.progress || 0) * 100 + "%"; setTimeout(pollStatus, 1500); }
+    else if (s.state === "done") loadDetections();
+  } catch (e) { setTimeout(pollStatus, 3000); }
+}
+
+// ---------- frame loop ----------
+const tagEl = $("tag"), v3 = new THREE.Vector3();
+let lastT = performance.now(), ema = 16.7, lastAdj = 0, fpsShown = 0, frames = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+  ema = ema * 0.93 + (dt * 1000) * 0.07; frames++;
+  U.uTime.value = now / 1000;
+  U.uDim.value += ((focus >= 0 ? 1 : 0) - U.uDim.value) * Math.min(1, dt * 7);
+  U.uScale.value = renderer.domElement.height / 2 / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+  if (revealT0 >= 0) { const k = Math.min(1, (now - revealT0) / 1400); U.uReveal.value = k < 1 ? revealR * (1 - Math.pow(1 - k, 3)) : 1e4; if (k >= 1) revealT0 = -1; }
+  if (camAnim) {
+    const k = Math.min(1, (now - camAnim.t0) / (camAnim.dur || 700)), e = camAnim.dur ? (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2) : 1 - Math.pow(1 - k, 3);
+    ctl.target.lerpVectors(camAnim.fromT, camAnim.toT, e); cam.position.lerpVectors(camAnim.fromP, camAnim.toP, e);
+    if (k >= 1) { if (camAnim.orbit) { ctl.autoRotateSpeed = ORBIT_SEL_SPEED; window.repanel?.(); window.orbitWhenIdle ? window.orbitWhenIdle() : (ctl.autoRotate = true); } camAnim = null; }
+  }
+  ctl.update();
+  meshUniforms.uEye.value.copy(cam.position);
+  if (mode === "tex" && photos.length) updateSlots(now);
+  // label chip
+  const o = objects[focus];
+  if (o) {
+    v3.set(o.center[0], o.center[1] + o.size[1] / 2, o.center[2]).project(cam);
+    if (v3.z < 1) {
+      tagEl.style.display = "flex"; tagEl.style.background = o.color;
+      tagEl.style.left = ((v3.x + 1) / 2 * innerWidth) + "px"; tagEl.style.top = ((1 - v3.y) / 2 * innerHeight) + "px";
+      if (tagEl.dataset.k !== String(focus)) { tagEl.dataset.k = focus; tagEl.innerHTML = `<span>${o.emoji}</span><span></span><small>${o.score != null ? Math.round(o.score * 100) + "%" : ""}</small>`; tagEl.children[1].textContent = o.label; }
+    } else tagEl.style.display = "none";
+  } else tagEl.style.display = "none";
+  placeStickies();
+  // dynamic resolution: keep ~60 fps in the heavy modes
+  if (now - lastAdj > 1200 && mode !== "points") {
+    lastAdj = now;
+    const nd = ema > 21 ? Math.max(1, dpr - 0.25) : ema < 17.6 ? Math.min(maxDPR, dpr + 0.25) : dpr;
+    if (nd !== dpr) { dpr = nd; renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight); }
+  }
+  if (Q.has("debug") && now - fpsShown > 500) { fpsShown = now; $("fps").style.display = "block"; $("fps").textContent = `${(1000 / ema).toFixed(0)} fps · dpr ${dpr} · ${mode} · slots ${meshUniforms.uCount.value} · photos ${photos.filter(p => p.loaded).length} · bots ${window.spaceAgent?.active} · cam ${cam.position.toArray().map(v => v.toFixed(2))} → ${ctl.target.toArray().map(v => v.toFixed(2))}`; }
+  renderer.render(scene, cam);
+  placeWorldUI();
+  requestAnimationFrame(frame);
+}
+
+// agent cursor hooks (agent.js): light up the object the agent points at, without touching the user's own selection
+function findObject(q) {
+  if (q == null) return -1;
+  if (typeof q === "object") {
+    let i = q.index != null ? objects.findIndex(o => o.src === q.index && (q.label == null || String(o.label).toLowerCase() === String(q.label).toLowerCase())) : -1;
+    if (i < 0 && q.id != null) i = objects.findIndex(o => o.id != null && String(o.id) === String(q.id));
+    if (i < 0 && q.label != null) i = findObject(String(q.label));
+    return i;
+  }
+  const s = String(q).toLowerCase();
+  return objects.findIndex(o => String(o.id) === s || String(o.label).toLowerCase() === s);
+}
+function highlightObject(q, ev) { const i = findObject(q); agentFocus = i; agentColor = ev?.color || null; applyFocus(); return i >= 0; }
+function clearHighlight() { agentFocus = -1; agentColor = null; applyFocus(); }
+// agent.js calls this on every "point": glide the camera so the target (and the other bots' targets, opt.all) are in view.
+// Leaves the camera alone while the user steers (3 s grace) or when everything is already comfortably on screen. ?follow=0 turns it off.
+let pendingFocus = null;
+function focusOn(xyz, opt = {}) {
+  if (!P) { pendingFocus = [xyz, opt]; return false; }   // first framing not done yet: follow once the points are in
+  if (Q.get("follow") === "0" || performance.now() - userTouchAt < 3000) return false;
+  // landscape: keep every active bot's target in frame; portrait phones: follow whoever spoke last (both would be tiny)
+  const pts = (opt.all?.length && cam.aspect >= 0.8 ? opt.all : [xyz]).map(a => new THREE.Vector3(...a));
+  if (!pts.some(p => p.distanceToSquared(new THREE.Vector3(...xyz)) < 1e-6)) pts.push(new THREE.Vector3(...xyz));
+  const v = new THREE.Vector3();
+  const fits = pts.every(p => { v.copy(p).project(cam); return v.z < 1 && Math.abs(v.x) < 0.72 && Math.abs(v.y) < 0.66 && cam.position.distanceTo(p) < 5.5; });
+  if (fits) return false;
+  const c = pts.reduce((a, p) => a.add(p), new THREE.Vector3()).divideScalar(pts.length);
+  const r = Math.max(0.35, ...pts.map(p => p.distanceTo(c))) + (opt.box ? Math.max(...opt.box.size) * 0.5 : 0.25);
+  const halfV = THREE.MathUtils.degToRad(cam.fov / 2), halfH = Math.atan(Math.tan(halfV) * cam.aspect);
+  const fit = r / Math.tan(Math.min(halfV, halfH)) * (cam.aspect < 1 ? 1.6 : 1.25);   // portrait phones: more room for the bubbles
+  const dir = cam.position.clone().sub(ctl.target).normalize();
+  if (dir.y < 0.42) { dir.y = 0.42; dir.normalize(); }   // look a bit down onto the target, like a person standing in the room
+  ctl.autoRotate = false;
+  camAnim = { t0: performance.now(), dur: 1100, fromT: ctl.target.clone(), toT: c, fromP: cam.position.clone(), toP: c.clone().addScaledVector(dir, THREE.MathUtils.clamp(fit, 2.2, 7)) };
+  return true;
+}
+
+window.spaceViewer = { THREE, scene, camera: cam, controls: ctl, renderer, setMode, select, highlightObject, clearHighlight, findObject, focusOn, get mode() { return mode; }, uniforms: meshUniforms, get depthRT() { return depthRT; },
+  get objects() { return objects; }, get photos() { return photos; }, get focus() { return focus; }, pickAt, objectAt,
+  get stats() { return { fps: 1000 / ema, dpr, loaded: photos.filter(p => p.loaded).length, total: photos.length, slots: meshUniforms.uCount.value }; } };
+
+// ---------- social layer: ask the room (bots), sticky notes, report, share ----------
+let spaceName = "a room";
+const toast = (t, ms = 2600) => { const el = $("toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("on"), ms); };
+const SUGG = {
+  guide: ["give me a tour 🧭", "what's the coolest thing here?", "where would you sit?"],
+  chef: ["what can I cook tonight? 🍝", "set up a dinner for two 🕯️", "where's the coffee? ☕"],
+  decorator: ["make this cosier 🛋️", "what should I upgrade first?", "where does a plant go? 🪴"],
+};
+let bot = BOTS[localStorage.getItem("spacecloud:bot")] ? localStorage.getItem("spacecloud:bot") : "guide", liveBots = [];
+function renderBots() {
+  const box = $("bots"); box.innerHTML = "";
+  for (const b of Object.values(BOTS).slice(0, 3)) {
+    const el = document.createElement("button"); el.type = "button"; el.className = "bot" + (b.id === bot ? " on" : "") + (liveBots.includes(b.id) ? " active" : "");
+    el.style.setProperty("--c", b.color); el.title = b.hint || b.name;
+    el.innerHTML = `<span>${b.emoji}</span><span></span><i class="live"></i>`; el.children[1].textContent = b.name;
+    el.onclick = () => { bot = b.id; localStorage.setItem("spacecloud:bot", bot); renderBots(); $("q").focus({ preventScroll: true }); };
+    box.appendChild(el);
+  }
+  const b = BOTS[bot]; $("ask").style.setProperty("--bc", b.color);
+  $("q").placeholder = { guide: "ask the room anything…", chef: "ask the chef… what's for dinner?", decorator: "ask the decorator… how to make it nicer?" }[bot] || `ask ${b.name}…`;
+  const sg = $("sugg"); sg.innerHTML = "";
+  if (!$("chat").children.length) for (const t of SUGG[bot] || []) { const x = document.createElement("button"); x.type = "button"; x.textContent = t; x.onclick = () => ask(t); sg.appendChild(x); }
+}
+addEventListener("spacecloud:bots", e => { liveBots = e.detail; renderBots(); });
+
+function addMsg(who, text) {
+  const el = document.createElement("div"), b = BOTS[who];
+  el.className = "msg " + (who === "me" ? "me" : "ai");
+  if (b) { el.style.setProperty("--c", b.color); el.innerHTML = "<small></small>"; el.firstChild.textContent = `${b.emoji} ${b.name}`; }
+  const body = document.createElement("span"); el.appendChild(body);
+  if (text == null) body.innerHTML = '<span class="dots"><i></i><i></i><i></i></span>'; else body.textContent = text;
+  const chat = $("chat"); chat.appendChild(el); while (chat.children.length > 30) chat.firstChild.remove();
+  chat.scrollTop = chat.scrollHeight; $("sugg").innerHTML = "";
+  return { set: t => { body.textContent = t; chat.scrollTop = chat.scrollHeight; }, fail: t => { el.className = "msg err"; body.textContent = t; } };
+}
+async function ask(q) {
+  q = q.trim(); if (!q) return;
+  const who = bot; addMsg("me", q); const m = addMsg(who, null); $("send").disabled = true;
+  try {
+    const r = await SpaceAPI.ask(SID, q, who);
+    m.set(r.text || "👉");
+    if (!(r.actions || []).length && r.text) window.spaceAgent?.say(r.text, who);   // nothing to point at: just talk
+    window.spaceAgent?.poke();                                                        // the actions are in the event log: fetch now
+  } catch (e) {
+    m.fail(e.status === 404 || e.status === 405 ? "asking needs Space Cloud: this local server has no /ask yet"
+      : e.status === 429 ? "this room needs a breather, try again in a minute ⏳" : `couldn't reach the room (${e.message})`);
+  } finally { $("send").disabled = false; }
+}
+$("askForm").addEventListener("submit", e => { e.preventDefault(); const q = $("q").value; $("q").value = ""; ask(q); });
+new ResizeObserver(() => document.documentElement.style.setProperty("--askh", $("ask").offsetHeight + "px")).observe($("ask"));
+
+// notes: approved ones from the API (+ the viewer's own pending ones), pinned to an object or a point, drawn as stickies in 3D
+const NOTE_COLORS = ["#fff27a", "#ffb3d9", "#d9ff8f", "#d4c2ff"];
+let notes = [], pin = null, reportTarget = null;
+function noteAnchor(n) {
+  if (n._a) return n._a;
+  if (Array.isArray(n.xyz) && n.xyz.length === 3) return (n._a = n.xyz);
+  if (n.object != null) { const o = objects[findObject(typeof n.object === "object" ? n.object : String(n.object))];
+    if (o) return (n._a = [o.center[0], o.center[1] + o.size[1] / 2, o.center[2]]); }
+  return null;
+}
+function objLabel(q) { const o = objects[findObject(typeof q === "object" ? q : String(q))]; return o ? `${o.emoji || ""} ${o.label}` : null; }
+function renderNotes() {
+  const list = $("nlist"), st = $("stickies"); list.innerHTML = ""; st.innerHTML = "";
+  notes.forEach((n, i) => {
+    const c = NOTE_COLORS[i % NOTE_COLORS.length], where = n.object != null ? objLabel(n.object) : null;
+    const meta = `${n.author ? "— " + n.author : "— someone"}${where ? " · on " + where : ""}${n.pending ? " · ⏳ waiting for approval" : ""}`;
+    const li = document.createElement("div"); li.className = "note"; li.style.setProperty("--n", c);
+    li.innerHTML = `<span></span><small></small>${n.pending ? "" : '<button class="flag" title="report this note">🚩</button>'}`;
+    li.children[0].textContent = n.text; li.children[1].textContent = meta;
+    li.onclick = e => { if (e.target.closest(".flag")) { openReport(n); return; } flyTo(noteAnchor(n)); };
+    list.appendChild(li);
+    const sk = document.createElement("div"); sk.className = "sticky far"; sk.style.setProperty("--n", c);
+    sk.style.setProperty("--r", `${((i * 37) % 9) - 4}deg`); if (n.pending) sk.style.outline = "2px dashed #0005";
+    sk.innerHTML = "<span></span><small></small>"; sk.children[0].textContent = n.text.length > 90 ? n.text.slice(0, 88) + "…" : n.text;
+    sk.children[1].textContent = n.pending ? "pending" : (n.author || "");
+    sk.onclick = () => { openSheet("notes"); li.scrollIntoView({ block: "nearest", behavior: "smooth" }); };
+    st.appendChild(sk); n._el = sk;
+  });
+  if (!notes.length) list.innerHTML = `<p>No notes yet. Be the first: pick an object and leave one 📌</p>`;
+  const live = notes.filter(n => !n.pending).length;
+  $("ncount").hidden = !live; $("ncount").textContent = live;
+}
+function flyTo(a) {
+  if (!a) return; const to = new THREE.Vector3(...a), dir = cam.position.clone().sub(ctl.target).normalize();
+  ctl.autoRotate = false; userTouchAt = -1e9;
+  camAnim = { t0: performance.now(), dur: 900, fromT: ctl.target.clone(), toT: to, fromP: cam.position.clone(), toP: to.clone().addScaledVector(dir, 1.8) };
+}
+const sv = new THREE.Vector3();
+function placeStickies() {
+  for (const n of notes) {
+    const el = n._el; if (!el) continue;
+    const a = noteAnchor(n); if (!a) { el.classList.add("far"); continue; }
+    sv.set(a[0], a[1], a[2]); const d = cam.position.distanceTo(sv); sv.project(cam);
+    const off = sv.z > 1 || Math.abs(sv.x) > 1.05 || Math.abs(sv.y) > 1.05 || d > 9;
+    el.classList.toggle("far", off); if (off) continue;
+    const k = Math.min(1.05, Math.max(0.62, 2.4 / d));
+    el.style.transform = `translate(${((sv.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - sv.y) / 2 * innerHeight).toFixed(1)}px) translate(-20%, 18px) rotate(var(--r)) scale(${k.toFixed(3)})`;
+    el.style.zIndex = String(1000 - Math.round(d * 50));
+  }
+}
+async function loadNotes() { try { const got = await SpaceAPI.comments(SID), ids = new Set(got.map(n => n.id)); notes = got.map(n => ({ ...n })).concat(notes.filter(n => n.pending && !ids.has(n.id))); } catch (e) { console.warn("comments", e); } renderNotes(); }
+addEventListener("space:objects", () => { notes.forEach(n => delete n._a); renderNotes(); });
+addEventListener("space:select", e => {
+  const o = e.detail;
+  pin = o ? { object: o.id != null ? String(o.id) : o.label, xyz: [o.center[0], o.center[1] + o.size[1] / 2, o.center[2]].map(v => +v.toFixed(3)), label: `${o.emoji || ""} ${o.label}` } : null;
+  $("npin").textContent = pin ? pin.label : "the room";
+});
+$("npost").onclick = async () => {
+  const text = $("ntext").value.trim(), author = $("nname").value.trim();
+  if (!text) { $("ntext").focus(); return; }
+  const body = { text, ...(author ? { author } : {}), ...(pin ? { object: pin.object, xyz: pin.xyz } : {}) };
+  try {
+    const r = await SpaceAPI.postComment(SID, body);
+    notes.push({ ...body, id: r?.id, pending: true }); renderNotes();
+    $("ntext").value = ""; localStorage.setItem("spacecloud:name", author);
+    toast("📌 sent! it shows up once the owner approves it", 3400);
+  } catch (e) { toast(e.status === 404 || e.status === 405 ? "notes need Space Cloud (not on this local server)" : e.status === 429 ? "slow down a little ⏳" : `couldn't post: ${e.message}`, 3400); }
+};
+$("nname").value = localStorage.getItem("spacecloud:name") || "";
+
+// sheets (notes / report)
+function openSheet(id) {
+  for (const s of ["notes", "report"]) { $(s).classList.toggle("open", s === id); $(s).setAttribute("aria-hidden", s === id ? "false" : "true"); }
+}
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => openSheet(null));
+$("notesBtn").onclick = () => openSheet($("notes").classList.contains("open") ? null : "notes");
+function openReport(note) {
+  reportTarget = note || null;
+  $("rwhat").textContent = note ? `Report this note: "${note.text.slice(0, 80)}"` : "Something here that shouldn't be public? Tell us and we'll review it within 24 h.";
+  openSheet("report");
+}
+$("reportBtn").onclick = () => $("report").classList.contains("open") ? openSheet(null) : openReport(null);
+$("rwhy").querySelectorAll("button").forEach(b => b.onclick = () => { $("rwhy").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); });
+$("rsend").onclick = async () => {
+  const why = $("rwhy").querySelector(".on")?.textContent || "other", note = $("rtext").value.trim();
+  try {
+    await SpaceAPI.report({ space_id: SID, ...(reportTarget?.id ? { comment_id: reportTarget.id } : {}), reason: note ? `${why}: ${note}` : why });
+    toast("🙏 thanks, we'll take a look"); $("rtext").value = ""; openSheet(null);
+  } catch (e) { toast(e.status === 404 || e.status === 405 ? "reports go to Space Cloud (not on this local server)" : `couldn't send: ${e.message}`); }
+};
+
+// share: native share sheet on phones, copy elsewhere
+$("shareBtn").onclick = async () => {
+  const url = SpaceAPI.viewUrl(SID), data = { title: `${spaceName} on Space Cloud`, text: "AI agents with a cursor in a real room 🖱️", url };
+  if (navigator.share && matchMedia("(pointer:coarse)").matches) { try { await navigator.share(data); return; } catch (e) { if (e.name === "AbortError") return; } }
+  try { await navigator.clipboard.writeText(url); toast("🔗 link copied, send it to a friend"); } catch { prompt("Copy this link", url); }
+};
+
+// first paint: blurred thumbnail behind the loading scan
+{ const im = new Image(); im.onload = () => { if (!$("poster").classList.contains("gone")) $("poster").style.backgroundImage = `url("${im.src}")`; }; im.src = SpaceAPI.thumb(SID); }
+pointsLoaded.then(() => setTimeout(() => $("poster").classList.add("gone"), 300));
+// deep links: ?bot=chef&ask=what+can+I+cook  (asks once the room is on screen) · ?notes=1 opens the notes
+if (BOTS[Q.get("bot")]) { bot = Q.get("bot"); }
+renderBots(); loadNotes(); setInterval(() => { if (!document.hidden) loadNotes(); }, 60000);
+if (Q.get("ask")) pointsLoaded.then(() => setTimeout(() => ask(Q.get("ask").slice(0, 300)), 900));
+if (Q.has("notes")) openSheet("notes");
+
+requestAnimationFrame(frame);
+pollStatus();
+(async () => {
+  await loadPoints();
+  setMode("points");
+  const hasMesh = await loadMesh().catch(e => (console.warn("mesh", e), false));
+  pollSegments();
+  if (hasMesh) {
+    document.querySelectorAll("#modes button").forEach(b => b.disabled = false);
+    const want = Q.get("mode") || "tex";
+    setMode(want);
+    await loadPhotos();
+  }
+  window.spaceViewer.ready = true;
+})().catch(e => { console.error(e); $("state").textContent = "couldn't load this space: " + e.message; });
+
+// ---------- world-anchored UI: one root at the world origin; panels live in room coordinates (metres) ----------
+// Each card is a world anchor (Object3D under uiRoot) drawn as a flat camera-facing billboard: projected to the screen at the
+// size a real card at that distance would have. Looks the same as a 3D panel, but hit-testing is plain 2D, so mouse/touch work everywhere.
+class Card3D extends THREE.Object3D {
+  constructor(el) { super(); this.element = el; el.style.position = "absolute"; el.style.left = el.style.top = "0"; el.style.transformOrigin = "50% 100%"; $("ui3d").appendChild(el); }
+}
+const uiRoot = new THREE.Group(); uiRoot.name = "uiRoot"; scene.add(uiRoot);   // pivot = world origin, same frame as the scan
+const okey = o => o ? (o.id != null ? String(o.id) : o.label) : null;
+const DART = { id: "dart", name: "Dart", emoji: "✨", color: "#c7ff3d" };
+const dart = (ev) => window.spaceAgent?.handle({ bot: DART, nofocus: true, ...ev });
+const panelEl = $("panel"), panel = new Card3D(panelEl); panel.visible = false; uiRoot.add(panel);
+// the slow orbit after a pick is an idle showcase: any mouse move / key stops it (nothing slides under the pointer),
+// it resumes after 4 s of stillness unless the pointer is on a card or the prompt field has focus
+let idleT = 0, lastMove = -1e9;
+function orbitWhenIdle() {   // start (or restart) the showcase orbit only after 4 s without input
+  clearTimeout(idleT);
+  const wait = 4000 - (performance.now() - lastMove);
+  if (wait > 0 || frozen || document.activeElement === $("pQ") || busy) { ctl.autoRotate = false; idleT = setTimeout(orbitWhenIdle, Math.max(800, wait)); return; }
+  if (owObj && ctl.autoRotateSpeed === ORBIT_SEL_SPEED && !camAnim) ctl.autoRotate = true;
+}
+window.orbitWhenIdle = orbitWhenIdle;
+function userActive() {
+  lastMove = performance.now();
+  if (ctl.autoRotateSpeed !== ORBIT_SEL_SPEED || !ctl.autoRotate) return;
+  orbitWhenIdle();
+}
+addEventListener("pointermove", userActive, { passive: true }); addEventListener("keydown", userActive);
+const _cv = new THREE.Vector3();
+// visionOS-like: fixed in the room, turns (yaw only) to face you, mild dynamic scale so far panels stay legible
+let frozen = null;   // pointer on a card: hold its screen spot so it never slides out from under the mouse
+function face(obj, base, dx = 0) {
+  const el = obj.element;
+  obj.getWorldPosition(_cv); const d = cam.position.distanceTo(_cv);
+  if (frozen === el) return d;
+  const k = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
+  const s = THREE.MathUtils.clamp(base * (1.6 / d) * THREE.MathUtils.clamp(Math.pow(d / 1.6, 0.6), 0.7, 2.4), 0.55, 1.05);   // perspective size + mild visionOS dynamic scale, capped up close
+  _cv.project(cam);
+  const off = !obj.visible || _cv.z > 1 || Math.abs(_cv.x) > 1.3 || Math.abs(_cv.y) > 1.3;
+  el.style.display = off ? "none" : "";
+  if (!off) {
+    el.style.transform = `translate(${((_cv.x + 1) / 2 * innerWidth + dx * s).toFixed(1)}px,${((1 - _cv.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%) scale(${s.toFixed(3)})`;
+    el.style.zIndex = String(1000 - Math.round(d * 40));
+  }
+  void k; return d;
+}
+$("ui3d").addEventListener("pointerover", e => { const c = e.target.closest(".w3"); if (c) frozen = c; });
+$("ui3d").addEventListener("pointerout", e => { const c = e.target.closest(".w3"); if (c && !c.contains(e.relatedTarget)) frozen = null; });
+let owObj = null, pins = [], lastHit = null, busy = false;
+function topOf(o) { return [o.center[0], o.center[1] + o.size[1] / 2, o.center[2]]; }
+function placePanel(o) {   // anchored once in world space: beside the object's top, on the side that stays clear of the HUD
+  const t = new THREE.Vector3(...topOf(o)), right = new THREE.Vector3().subVectors(t, cam.position).cross(new THREE.Vector3(0, 1, 0)).normalize();
+  const side = Math.min(0.9, Math.max(o.size[0], o.size[2]) / 2 + 0.22), lift = new THREE.Vector3(0, 0.18, 0);
+  const sx = sgn => { const v = t.clone().addScaledVector(right, side * sgn).add(lift).project(cam); return (v.x + 1) / 2 * innerWidth; };
+  const hudR = innerWidth - ($("objs").classList.contains("empty") ? 20 : $("objs").offsetWidth + 40) - 130, sgn = sx(1) < hudR ? 1 : sx(-1) > 150 ? -1 : 1;
+  panel.position.copy(t).addScaledVector(right, side * sgn).add(lift);   // the side of the object that stays clear of the HUD
+}
+window.repanel = () => { if (owObj) placePanel(owObj); };
+function owShow(o) {
+  owObj = o || null; panel.visible = !!o; panelEl.classList.toggle("open", !!o); if (!o) frozen = null;
+  if (!o) { dart({ action: "hide" }); return; }
+  placePanel(o);
+  $("pIc").textContent = o.emoji || "✨"; $("pT").textContent = o.label.replace(/^./, c => c.toUpperCase());
+  $("pS").textContent = o.size ? o.size.map(v => Math.round(v * 100)).join("×") + " cm" : "";
+  $("pQ").placeholder = `Ask the ${o.label}…`;
+  dart({ action: "point", xyz: lastHit || topOf(o), box: { center: o.center, size: o.size }, mood: "curious" });
+  lastHit = null; renderMedia();
+}
+addEventListener("space:select", e => owShow(e.detail));
+$("pX").onclick = () => select(-1, false);
+$("pForm").addEventListener("submit", e => { e.preventDefault(); const q = $("pQ").value.trim(); if (!q || !owObj) return; $("pQ").value = ""; runTask("custom", q); });
+$("pTools").querySelectorAll("button").forEach(b => b.onclick = () => b.dataset.a === "attach" ? $("owFile").click() : owObj && runTask(b.dataset.t, ""));
+async function runTask(task, prompt) {
+  const o = owObj; if (!o || busy) return;
+  busy = true; panelEl.classList.add("busy");
+  dart({ action: "say", say: "" }); dart({ action: "mood", mood: "thinking" });
+  try {
+    const r = await fetch(`${API}/objtask`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ task, prompt, object: { id: o.id, label: o.label, center: o.center, size: o.size } }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || r.status);
+    if (owObj !== o) return;
+    dart({ action: "mood", mood: "wow" }); setTimeout(() => dart({ action: "mood", mood: "happy" }), 900);
+    const txt = String(j.text || "").replace(/\*\*|__|^#+\s*/gm, "").replace(/^\s*[-*]\s+/gm, "• ").trim();
+    dart({ action: "say", say: txt, hold: 8 });
+  } catch (e) { dart({ action: "mood", mood: "alert" }); dart({ action: "say", say: `hmm, that didn't work (${e.message})`, hold: 2 }); }
+  finally { busy = false; panelEl.classList.remove("busy"); }
+}
+// tap anywhere: the dart flies to that exact spot; an object there gets selected
+renderer.domElement.addEventListener("pointerup", e => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6 || performance.now() - downAt[2] > 500) return;
+  const h = pickAt(e.clientX, e.clientY);
+  if (!h) return;
+  lastHit = [h.p.x, h.p.y, h.p.z];
+  if (selected < 0) { dart({ action: "point", xyz: lastHit, mood: "curious" }); lastHit = null; }
+}, true);   // capture: runs before the select handler, so owShow() can use the exact hit point
+
+// ---------- pinned images + links (world-anchored cards); drag & drop, paste, picker ----------
+const pinUrl = p => `${API}/pins/${p.file}`;
+async function loadPins() { try { const r = await fetch(`${API}/pins`); if (r.ok) { pins = (await r.json()).pins || []; renderPins(); } } catch {} }
+function pinAnchor(p) {
+  if (p.xyz) return p.xyz;
+  const o = objects.find(o => okey(o) === p.object || o.label === p.object);
+  return o ? topOf(o) : null;
+}
+function openPin(p) { if (p.kind === "link") window.open(p.url, "_blank", "noopener"); else { $("lb").querySelector("img").src = pinUrl(p); $("lb").classList.add("on"); } }
+$("lb").onclick = () => $("lb").classList.remove("on");
+function renderPins() {
+  for (const p of pins) if (p._o) { uiRoot.remove(p._o); p._o.element.remove(); p._o = null; }
+  const seen = new Map();
+  for (const p of pins) {
+    const a = pinAnchor(p); if (!a) continue;
+    const el = document.createElement(p.kind === "link" ? "a" : "div"); el.className = "w3 open glass3 pc " + p.kind;
+    if (p.kind === "link") {
+      el.href = p.url; el.target = "_blank"; el.rel = "noopener";
+      el.innerHTML = `${p.image ? '<div class="im"></div>' : ""}<div class="tx"><b></b><small></small></div>`;
+      if (p.image) el.querySelector(".im").style.backgroundImage = `url("${p.image.replace(/"/g, "%22")}")`;
+      el.querySelector("b").textContent = p.title || p.url; el.querySelector("small").textContent = "🔗 " + (p.site || "");
+    } else { const im = new Image(); im.src = pinUrl(p); el.appendChild(im); el.onclick = () => openPin(p); }
+    const k = a.join(","), n = seen.get(k) || 0; seen.set(k, n + 1);
+    const o3 = new Card3D(el); o3.position.set(a[0], a[1] + 0.2, a[2]); o3.userData.stack = n; uiRoot.add(o3); p._o = o3;
+  }
+  renderMedia();
+}
+function renderMedia() {
+  const M = $("pMedia"); M.innerHTML = ""; if (!owObj) return;
+  for (const p of pins.filter(p => p.object === okey(owObj) || p.object === owObj.label)) {
+    const t = document.createElement("div"); t.className = "mt"; t.title = p.title || p.name || "";
+    if (p.kind === "image") t.style.backgroundImage = `url("${pinUrl(p)}")`;
+    else if (p.image) t.style.backgroundImage = `url("${p.image.replace(/"/g, "%22")}")`; else t.textContent = "🔗";
+    t.onclick = () => openPin(p); M.appendChild(t);
+  }
+}
+const _r = new THREE.Vector3();
+function placeWorldUI() {
+  uiRoot.updateMatrixWorld();
+  face(panel, 1.0);
+  for (const p of pins) {
+    const o3 = p._o; if (!o3) continue;
+    const a = pinAnchor(p); if (a) o3.position.set(a[0], a[1] + 0.2, a[2]);
+    const d = face(o3, 0.85, (o3.userData.stack || 0) * 190);           // stacked pins fan out sideways
+    o3.element.style.opacity = d > 9 ? "0" : "";
+  }
+}
+async function addPin(item, anchor) {
+  const where = anchor.object ? objects.find(o => okey(o) === anchor.object) : null;
+  const tag = where ? `${where.emoji || ""} ${where.label}` : "the room";
+  try {
+    let r;
+    if (item instanceof Blob) {
+      if (!item.type.startsWith("image/")) { toast("only images can be pinned", 2000); return; }
+      const h = { "Content-Type": item.type, "X-Name": encodeURIComponent(item.name || "image") };
+      if (anchor.object) h["X-Object"] = anchor.object; else if (anchor.xyz) h["X-Xyz"] = anchor.xyz.join(",");
+      r = await fetch(`${API}/pins`, { method: "POST", headers: h, body: item });
+    } else r = await fetch(`${API}/pins`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: item, ...anchor }) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+    pins.push(j); renderPins(); toast(`📌 pinned on ${tag}`, 1800);
+    const a = pinAnchor(j); if (a) dart({ action: "point", xyz: [a[0], a[1] + 0.05, a[2]], mood: "happy" });
+  } catch (e) { toast(`couldn't pin: ${e.message}`, 2600); }
+}
+function anchorAt(cx, cy) {   // object under the pointer > selected object > the surface point > the room
+  if (cx != null) { const i = objectAt(cx, cy); if (i >= 0) return { object: okey(objects[i]) }; }
+  if (owObj) return { object: okey(owObj) };
+  if (cx != null) { const h = pickAt(cx, cy); if (h) return { xyz: [h.p.x, h.p.y + 0.1, h.p.z].map(v => +v.toFixed(3)) }; }
+  return {};
+}
+const URL_RX = /^https?:\/\/\S+$/i;
+let dragN = 0, dropT = 0;
+const isDrag = e => [...(e.dataTransfer?.types || [])].some(t => t === "Files" || t === "text/uri-list" || t === "text/plain");
+addEventListener("dragenter", e => { if (!isDrag(e)) return; e.preventDefault(); dragN++; $("drop").classList.add("on"); });
+addEventListener("dragleave", () => { if (--dragN <= 0) { dragN = 0; $("drop").classList.remove("on"); hovered = -1; applyFocus(); } });
+addEventListener("dragover", e => {
+  if (!isDrag(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy";
+  const cap = $("dropCap"); cap.style.left = e.clientX + "px"; cap.style.top = e.clientY + "px";
+  const now = performance.now(); if (now - dropT < 90) return; dropT = now;
+  const i = objectAt(e.clientX, e.clientY); hovered = i; applyFocus();
+  const o = i >= 0 ? objects[i] : owObj;
+  cap.innerHTML = o ? "Pin on <b></b>" : "Pin <b>right here</b>";
+  if (o) cap.querySelector("b").textContent = `${o.emoji || ""} ${o.label}`;
+});
+addEventListener("drop", e => {
+  e.preventDefault(); dragN = 0; $("drop").classList.remove("on"); hovered = -1; applyFocus();
+  const a = anchorAt(e.clientX, e.clientY), files = [...(e.dataTransfer.files || [])].filter(f => f.type.startsWith("image/"));
+  if (files.length) { files.slice(0, 8).forEach(f => addPin(f, a)); return; }
+  const t = (e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain") || "").split(/\s+/).find(s => URL_RX.test(s));
+  if (t) addPin(t, a); else toast("drop an image or a link", 1800);
+});
+addEventListener("paste", e => {
+  const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || "");
+  const img = [...(e.clipboardData?.items || [])].find(it => it.kind === "file" && it.type.startsWith("image/"));
+  if (img) { e.preventDefault(); addPin(img.getAsFile(), anchorAt()); return; }
+  const t = (e.clipboardData?.getData("text") || "").trim();
+  if (URL_RX.test(t) && (!typing || document.activeElement === $("pQ"))) { e.preventDefault(); addPin(t, anchorAt()); }
+});
+$("owFile").onchange = e => { [...e.target.files].forEach(f => addPin(f, anchorAt())); e.target.value = ""; };
+addEventListener("keydown", e => { if (e.key === "Escape") { if ($("lb").classList.contains("on")) $("lb").classList.remove("on"); else if (owObj) select(-1, false); } });
+addEventListener("space:objects", renderPins);
+loadPins();
+</script>
+</body></html>

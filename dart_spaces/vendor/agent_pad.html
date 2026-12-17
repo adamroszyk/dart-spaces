@@ -1,0 +1,191 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent pad · Space Cloud</title>
+<!--SPACE_CONFIG-->
+<style>
+  :root{--lime:#c7ff3d;--bg:#0b0b10;--card:#16161f;--mute:#9a9aab}
+  html,body{margin:0;height:100%;background:var(--bg);color:#fff;font:600 15px ui-rounded,system-ui,sans-serif}
+  #app{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100%}
+  #left{position:relative;display:flex;flex-direction:column;min-width:0}
+  header{display:flex;align-items:baseline;gap:14px;padding:16px 20px 8px}
+  h1{font:900 26px ui-rounded,system-ui;margin:0} h1 i{color:var(--lime);font-style:normal}
+  header span{color:var(--mute)}
+  #planWrap{position:relative;flex:1;margin:6px 16px 16px;border-radius:22px;background:#101018;overflow:hidden}
+  #plan{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+  #hint{position:absolute;left:14px;bottom:12px;color:var(--mute);font-size:13px;pointer-events:none}
+  #right{background:var(--card);padding:16px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+  label{color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+  textarea{width:100%;box-sizing:border-box;height:64px;border-radius:14px;border:0;padding:10px 12px;background:#0b0b10;color:#fff;font:600 15px ui-rounded,system-ui;resize:none}
+  .row{display:flex;gap:6px;flex-wrap:wrap}
+  button{border:0;border-radius:999px;padding:8px 13px;background:#262634;color:#fff;font:700 14px ui-rounded,system-ui;cursor:pointer}
+  button:hover{background:#33334a} button.on{background:var(--lime);color:#000}
+  button.primary{background:var(--lime);color:#000}
+  #bots button.on{background:var(--c);color:#000}
+  @media (max-width:760px){ #app{grid-template-columns:1fr;grid-template-rows:55vh auto;height:auto;min-height:100%} #live{width:45%} }
+  #objs{display:flex;flex-wrap:wrap;gap:6px;overflow:auto;align-content:flex-start;flex:1;min-height:80px}
+  .obj{padding:6px 11px;font-size:13px} .obj b{color:var(--lime);font-weight:800;margin-left:4px}
+  .obj.on b{color:#000}
+  #log{height:110px;overflow:auto;font:500 12px ui-monospace,Menlo,monospace;color:#b8b8c8;background:#0b0b10;border-radius:12px;padding:8px 10px;white-space:pre-wrap}
+  #live{position:absolute;right:28px;top:62px;width:34%;aspect-ratio:4/3;border:0;border-radius:16px;box-shadow:0 12px 40px #000a;background:#050508;display:none}
+  #live.on{display:block}
+</style></head><body>
+<div id="app">
+  <div id="left">
+    <header><h1>agent <i>pad</i> 🖱️</h1><span id="name">loading…</span></header>
+    <div id="planWrap"><canvas id="plan"></canvas><iframe id="live" title="live view"></iframe>
+      <div id="hint">top-down floor plan · click an object or any spot = the agent points there · layer picks the height</div></div>
+  </div>
+  <div id="right">
+    <div><label for="say">say (optional)</label><textarea id="say" placeholder="Look, the coffee machine ☕"></textarea></div>
+    <div><label>bot</label>
+      <div class="row" id="bots"></div></div>
+    <div><label>layer (height)</label>
+      <div class="row" id="layers"></div></div>
+    <div class="row"><button id="sayBtn">💬 say only</button><button id="hideBtn">hide</button><button id="liveBtn">live view</button></div>
+    <label>objects</label>
+    <div id="objs"></div>
+    <label>sent</label>
+    <div id="log"></div>
+  </div>
+</div>
+<script>
+// SID: templated by server.py, else /a/<id> or ?id=. Backend: the Mac server (/api/...) or the Worker (/v1/..., CONTRACT.md);
+// base = window.SPACE_API_BASE or ?api=, kind = ?kind= / base ending in /v1 / one probe (same rules as SpaceAPI in agent.js).
+const QS = new URLSearchParams(location.search), TOKEN = QS.get("token") || "";   // optional write token (SPACECLOUD_AGENT_TOKEN)
+const SID = (s => !s.startsWith("__") ? s : QS.get("id") || (location.pathname.match(/\/a\/([a-z0-9]{10})/) || [])[1])("__SID__");
+const QAPI = QS.get("api"), QOK = !!QAPI && (!window.SPACE_API_BASE || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/.test(QAPI));
+const RAW = ((QOK ? QAPI : null) ?? window.SPACE_API_BASE ?? "").replace(/\/+$/, ""), ROOT = RAW.replace(/\/v1$/, "");
+let KIND = QS.get("kind") || (QOK ? null : window.SPACE_API_KIND) || (RAW.endsWith("/v1") ? "v1" : !"__SID__".startsWith("__") && !RAW ? "local" : null);
+const SPACE = () => KIND === "v1" ? `${ROOT}/v1/spaces/${SID}` : `${ROOT}/api/spaces/${SID}`;
+async function detectKind() {
+  if (KIND) return KIND;
+  try { const r = await fetch(`${ROOT}/v1/spaces/${SID}`); KIND = r.ok && (r.headers.get("content-type") || "").includes("json") ? "v1" : "local"; } catch { KIND = "local"; }
+  return KIND;
+}
+const BOTS = [["guide", "🧭 Guide", "#c7ff3d"], ["chef", "🍳 Chef", "#ff459e"], ["decorator", "🎨 Decorator", "#8c5cff"]];
+let bot = QS.get("bot") || "guide";
+const $ = (s) => document.querySelector(s);
+const PAL = ["#c7ff3d", "#ff459e", "#8c5cff", "#3dffd0", "#ffb23d", "#5cb8ff"];
+let SC = null, layer = 0, pts = null, img = null, view = null, sel = null;
+
+const LAYERS = [["auto", 0], ["1 floor", 1], ["2", 2], ["3", 3], ["4", 4], ["5", 5], ["6 ceiling", 6]];
+BOTS.forEach(([id, t, c]) => {
+  const b = document.createElement("button"); b.textContent = t; b.style.setProperty("--c", c); b.className = id === bot ? "on" : "";
+  b.onclick = () => { bot = id; [...$("#bots").children].forEach((x) => x.classList.toggle("on", x === b)); };
+  $("#bots").appendChild(b);
+});
+LAYERS.forEach(([t, v]) => {
+  const b = document.createElement("button"); b.textContent = t; b.className = v === 0 ? "on" : "";
+  b.onclick = () => { layer = v; [...$("#layers").children].forEach((c) => c.classList.toggle("on", c === b)); };
+  $("#layers").appendChild(b);
+});
+
+async function send(action) {
+  const t = $("#say").value.trim(); if (t && action.action !== "hide") action.say = t;
+  action.bot = bot;
+  const r = await fetch(`${SPACE()}/agent`, { method: "POST", headers: { "Content-Type": "application/json", ...(TOKEN ? { "X-Agent-Token": TOKEN } : {}) }, body: JSON.stringify(action) });
+  const j = await r.json();
+  const line = `${bot} · ${action.action} ${action.target ? JSON.stringify(action.target) : ""}${t && action.action !== "hide" ? ` "${t}"` : ""} → ${r.ok ? (j.resolved?.object?.id || (j.resolved?.xyz || []).join(", ") || "ok") : j.error}`;
+  $("#log").textContent = line + "\n" + $("#log").textContent;
+  return j;
+}
+$("#sayBtn").onclick = () => send({ action: "say" });
+$("#hideBtn").onclick = () => { sel = null; draw(); send({ action: "hide" }); };
+$("#liveBtn").onclick = () => { const f = $("#live"); if (!f.src) f.src = `/s/${SID}${location.search}`; f.classList.toggle("on"); $("#liveBtn").classList.toggle("on"); };
+
+// --- floor plan
+function fit() {
+  const c = $("#plan"), r = c.getBoundingClientRect(), dpr = Math.min(devicePixelRatio, 2);
+  c.width = r.width * dpr; c.height = r.height * dpr;
+  const b = SC.bounds, w = b.max[0] - b.min[0], d = b.max[2] - b.min[2], pad = 36 * dpr;
+  const s = Math.min((c.width - 2 * pad) / w, (c.height - 2 * pad) / d);
+  view = { s, ox: (c.width - w * s) / 2, oy: (c.height - d * s) / 2, dpr };
+  img = null; draw();
+}
+const toPx = (x, z) => [view.ox + (x - SC.bounds.min[0]) * view.s, view.oy + (z - SC.bounds.min[2]) * view.s];
+const toUV = (px, py) => [(px - view.ox) / view.s / (SC.bounds.max[0] - SC.bounds.min[0]), (py - view.oy) / view.s / (SC.bounds.max[2] - SC.bounds.min[2])];
+
+function bakeCloud(ctx, W, H) {
+  // top-down splat: brightest = highest surface, tinted by the scan colors (ceiling skipped)
+  const id = ctx.createImageData(W, H), top = new Float32Array(W * H).fill(-1e9), lim = SC.floor_y + Math.min(1.9, (SC.ceiling_y - SC.floor_y) * 0.78);
+  for (let i = 0; i < pts.n; i++) {
+    const y = pts.p[i * 3 + 1]; if (y > lim) continue;
+    const [px, py] = toPx(pts.p[i * 3], pts.p[i * 3 + 2]); const x = px | 0, yy = py | 0;
+    if (x < 0 || yy < 0 || x >= W || yy >= H) continue;
+    const k = yy * W + x; if (y < top[k]) continue; top[k] = y;
+    const h = Math.min(1, Math.max(0, (y - SC.floor_y) / 1.2)), f = 0.35 + 0.65 * h;
+    id.data[k * 4] = pts.c[i * 4] * f; id.data[k * 4 + 1] = pts.c[i * 4 + 1] * f; id.data[k * 4 + 2] = pts.c[i * 4 + 2] * f; id.data[k * 4 + 3] = 255;
+  }
+  return id;
+}
+
+function draw() {
+  if (!SC || !view) return;
+  const c = $("#plan"), g = c.getContext("2d"), dpr = view.dpr;
+  g.clearRect(0, 0, c.width, c.height);
+  // grid like the Skydive canvas
+  g.strokeStyle = "#1d1d2a"; g.lineWidth = 1;
+  for (let x = Math.ceil(SC.bounds.min[0] * 2) / 2; x < SC.bounds.max[0]; x += 0.5) { const [a] = toPx(x, 0); g.beginPath(); g.moveTo(a, 0); g.lineTo(a, c.height); g.stroke(); }
+  for (let z = Math.ceil(SC.bounds.min[2] * 2) / 2; z < SC.bounds.max[2]; z += 0.5) { const [, b] = toPx(0, z); g.beginPath(); g.moveTo(0, b); g.lineTo(c.width, b); g.stroke(); }
+  if (pts) { if (!img) { const off = new OffscreenCanvas(c.width, c.height); off.getContext("2d").putImageData(bakeCloud(g, c.width, c.height), 0, 0); img = off; } g.globalAlpha = 0.9; g.drawImage(img, 0, 0); g.globalAlpha = 1; }
+  // objects: footprint + label
+  g.font = `700 ${12 * dpr}px ui-rounded, system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
+  const seen = [];
+  SC.objects.forEach((o, i) => {
+    const [x, y] = toPx(o.center[0], o.center[2]), w = o.size[0] * view.s, h = o.size[2] * view.s, col = PAL[i % PAL.length], on = sel === o.id;
+    g.strokeStyle = col; g.globalAlpha = on ? 1 : 0.55; g.lineWidth = (on ? 3 : 1.2) * dpr;
+    g.beginPath(); g.roundRect(x - w / 2, y - h / 2, w, h, 6 * dpr); g.stroke(); g.globalAlpha = 1;
+    o._px = [x, y];
+    if (!on && seen.some(([a, b]) => Math.abs(a - x) < 70 * dpr && Math.abs(b - y) < 20 * dpr)) return;   // keep labels readable
+    seen.push([x, y]);
+    const t = o.label, tw = g.measureText(t).width + 14 * dpr;
+    g.fillStyle = on ? "#c7ff3d" : "#000c"; g.beginPath(); g.roundRect(x - tw / 2, y - 10 * dpr, tw, 20 * dpr, 10 * dpr); g.fill();
+    g.fillStyle = on ? "#000" : col; g.fillText(t, x, y + 0.5);
+  });
+  if (sel && sel.startsWith("@")) { const [x, y] = sel.slice(1).split(",").map(Number); g.strokeStyle = "#c7ff3d"; g.lineWidth = 3 * dpr; g.beginPath(); g.arc(x, y, 12 * dpr, 0, 7); g.stroke(); }
+}
+
+$("#plan").addEventListener("click", (e) => {
+  const r = e.target.getBoundingClientRect(), px = (e.clientX - r.left) * view.dpr, py = (e.clientY - r.top) * view.dpr;
+  const hit = SC.objects.filter((o) => o._px && Math.hypot(o._px[0] - px, o._px[1] - py) < 16 * view.dpr)
+    .sort((a, b) => Math.hypot(a._px[0] - px, a._px[1] - py) - Math.hypot(b._px[0] - px, b._px[1] - py))[0];
+  if (hit && layer === 0) return pointAt(hit.id);
+  const [u, v] = toUV(px, py); sel = `@${px},${py}`; draw();
+  send({ action: "point", target: { grid: { x: +u.toFixed(4), y: +v.toFixed(4), layer } } });
+});
+function pointAt(id) { sel = id; draw(); [...$("#objs").children].forEach((c) => c.classList.toggle("on", c.dataset.id === id)); send({ action: "point", target: { object: id } }); }
+
+async function boot() {
+  await detectKind();
+  const st = await (await fetch(SPACE())).json(); $("#name").textContent = st.name || SID;
+  SC = await (await fetch(`${SPACE()}/agent/scene`)).json();
+  const seenN = {};
+  SC.objects.forEach((o) => {
+    const k = (seenN[o.label] = (seenN[o.label] || 0) + 1);
+    const b = document.createElement("button"); b.className = "obj"; b.dataset.id = o.id; b.title = `id ${o.id}`;
+    b.innerHTML = `${o.label}${k > 1 ? ` <b>${k}</b>` : ""}`; b.onclick = () => pointAt(o.id);
+    $("#objs").appendChild(b);
+  });
+  fit(); addEventListener("resize", fit);
+  pts = await loadCloud(); img = null; draw();
+}
+// top-down cloud: points.q9 (Worker web set) or points.bin (Mac server) -> {n, p: Float32 xyz, c: Uint8 rgba}
+async function loadCloud() {
+  const srcs = KIND === "v1" ? [[`${SPACE()}/file/points.q9`, "q9"], [`${SPACE()}/file/points.bin`, "bin"]] : [[`${SPACE()}/points.bin`, "bin"]];
+  for (const [url, fmt] of srcs) {
+    const r = await fetch(url).catch(() => null); if (!r || !r.ok) continue;
+    const buf = await r.arrayBuffer(), dv = new DataView(buf);
+    if (fmt === "q9") {
+      const n = dv.getUint32(4, true), lo = [0, 1, 2].map((k) => dv.getFloat32(12 + k * 4, true)), hi = [0, 1, 2].map((k) => dv.getFloat32(24 + k * 4, true));
+      const f = new Float32Array(n * 3), cc = new Uint8Array(n * 4);
+      for (let i = 0, o = 36; i < n; i++, o += 9) { for (let k = 0; k < 3; k++) { f[i * 3 + k] = lo[k] + dv.getUint16(o + k * 2, true) / 65535 * (hi[k] - lo[k]); cc[i * 4 + k] = dv.getUint8(o + 6 + k); } cc[i * 4 + 3] = 255; }
+      return { n, p: f, c: cc };
+    }
+    const n = dv.getUint32(0, true), f = new Float32Array(n * 3), cc = new Uint8Array(n * 4), u8 = new Uint8Array(buf, 4);
+    for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) f[i * 3 + k] = dv.getFloat32(4 + i * 16 + k * 4, true); for (let k = 0; k < 4; k++) cc[i * 4 + k] = u8[i * 16 + 12 + k]; }
+    return { n, p: f, c: cc };
+  }
+  return null;
+}
+boot();
+</script></body></html>

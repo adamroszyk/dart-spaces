@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>new space · dart spaces</title>
+<style>
+  :root{--lime:#c7ff3d;--pink:#ff459e;--mute:#9a96b4}
+  body{margin:0;background:#07070b;color:#fff;font:600 16px/1.4 ui-rounded,"SF Pro Rounded",system-ui,sans-serif}
+  main{max-width:520px;margin:auto;padding:28px 18px calc(40px + env(safe-area-inset-bottom))}
+  a{color:var(--mute)} h1{font:900 32px ui-rounded,system-ui;margin:10px 0 18px}
+  .card{background:#15141d;border-radius:22px;padding:18px;margin:12px 0;box-shadow:inset 0 0 0 1px #ffffff12}
+  .card h2{font-size:17px;margin:0 0 4px} .card p{color:var(--mute);font-size:14px;margin:0 0 12px;font-weight:500}
+  input[type=text]{all:unset;box-sizing:border-box;width:100%;padding:13px 16px;border-radius:14px;background:#0b0b10;box-shadow:inset 0 0 0 1px #ffffff1a;margin-bottom:12px}
+  label.btn,button{all:unset;cursor:pointer;display:block;text-align:center;padding:14px;border-radius:999px;background:var(--lime);color:#0b0b10;font-weight:800}
+  button.ghost{background:#ffffff14;color:#fff}
+  .bar{height:6px;border-radius:9px;background:#ffffff14;overflow:hidden;margin-top:14px;display:none} .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#8c5cff,#ff459e,#c7ff3d)}
+  #msg{margin-top:10px;color:var(--mute);font-size:14px;min-height:20px}
+  .lock{color:var(--pink)}
+</style></head><body><main>
+<a href="/">← spaces</a>
+<h1>new space</h1>
+<div id="lock" class="card lock" hidden>Only the owner can add spaces. Open the link that <code>dart-spaces serve</code> printed (it ends in <code>?t=…</code>) once on this phone.</div>
+<div id="forms">
+<input type="text" id="name" placeholder="name it (living room, studio…)" maxlength="80">
+<div class="card">
+  <h2>📱 From a scan</h2>
+  <p>A <b>.spacehd</b> from the Dart app, or a <b>.ply</b> from Polycam, Scaniverse, 3D Scanner App or any scanner.</p>
+  <label class="btn">choose scan file<input type="file" id="file" accept=".spacehd,.zip,.ply,application/octet-stream" hidden></label>
+  <label style="display:flex;gap:8px;align-items:center;margin-top:10px;color:var(--mute);font-size:14px;font-weight:500"><input type="checkbox" id="zup"> the file is Z-up (Blender, some scanners)</label>
+</div>
+<div class="card">
+  <h2>🎥 From a video <span style="color:var(--mute);font-weight:500">(soon)</span></h2>
+  <p>Walk slowly around the room for about a minute. This server will turn the video into 3D once the video pipeline is installed.</p>
+  <button class="ghost" disabled style="opacity:.4;cursor:default">record a walkaround</button>
+</div>
+<div class="card">
+  <h2>✨ Demo room</h2>
+  <p>A small made-up living room, to check everything works.</p>
+  <button class="ghost" id="demo">make the demo room</button>
+</div>
+<div class="bar" id="bar"><i></i></div><div id="msg"></div>
+</div>
+<script>
+const owner = __OWNER__;
+if (!owner) { document.getElementById("lock").hidden = false; document.getElementById("forms").style.opacity = .35; document.getElementById("forms").style.pointerEvents = "none"; }
+const $ = id => document.getElementById(id), msg = t => $("msg").textContent = t;
+async function follow(s) {
+  msg(`${s.state}: ${s.message || ""}`);
+  if (s.state === "done") return location.href = `/s/${s.id}`;
+  if (s.state === "failed") return;
+  setTimeout(async () => follow(await (await fetch(`/api/spaces/${s.id}`)).json()), 800);
+}
+$("file").onchange = () => {
+  const f = $("file").files[0]; if (!f) return;
+  const x = new XMLHttpRequest(); x.open("POST", "/api/spaces");
+  x.setRequestHeader("X-Space-Name", $("name").value || f.name.replace(/\.[^.]+$/, "")); x.setRequestHeader("X-Name", f.name);
+  x.setRequestHeader("X-Up", $("zup").checked ? "z" : "y");
+  $("bar").style.display = "block";
+  x.upload.onprogress = e => { $("bar").firstChild.style.width = (e.loaded / e.total * 100).toFixed(1) + "%"; msg(`uploading ${(e.loaded / 1e6).toFixed(0)} / ${(e.total / 1e6).toFixed(0)} MB`); };
+  x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch {} if (x.status >= 300) return msg(j.error || `error ${x.status}`); follow(j); };
+  x.onerror = () => msg("upload failed: is the server still running?");
+  x.send(f);
+};
+$("demo").onclick = async () => {
+  const r = await fetch("/api/spaces/demo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: $("name").value || "Demo living room" }) });
+  const j = await r.json(); if (!r.ok) return msg(j.error); follow(j);
+};
+</script></main></body></html>

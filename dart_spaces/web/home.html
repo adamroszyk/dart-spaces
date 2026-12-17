@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>dart spaces</title>
+<style>
+  :root{--lime:#c7ff3d;--pink:#ff459e;--violet:#8c5cff;--mute:#9a96b4}
+  body{margin:0;background:#07070b;color:#fff;font:600 16px/1.4 ui-rounded,"SF Pro Rounded",system-ui,sans-serif}
+  main{max-width:760px;margin:auto;padding:34px 20px 60px}
+  h1{font:900 42px ui-rounded,system-ui;margin:0 0 4px;letter-spacing:-.5px} h1 i{font-style:normal;color:var(--lime)}
+  p.sub{color:var(--mute);margin:0 0 24px}
+  .new{display:inline-flex;gap:8px;align-items:center;padding:12px 18px;border-radius:999px;background:var(--lime);color:#0b0b10;text-decoration:none;font-weight:800}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:22px}
+  a.sp{display:block;padding:16px;border-radius:20px;background:#15141d;color:#fff;text-decoration:none;box-shadow:inset 0 0 0 1px #ffffff12;transition:transform .15s}
+  a.sp:hover{transform:translateY(-2px);box-shadow:inset 0 0 0 1px #ffffff30}
+  a.sp b{display:block;font-size:17px} a.sp span{color:var(--mute);font-size:13px}
+  .st{display:inline-block;margin-top:8px;padding:2px 8px;border-radius:999px;font-size:11px;background:#ffffff14;color:var(--mute)}
+  .st.done{background:#c7ff3d22;color:var(--lime)} .st.failed{background:#ff459e22;color:var(--pink)}
+  .empty{color:var(--mute);margin-top:22px}
+</style></head><body><main>
+<h1>dart <i>spaces</i></h1>
+<p class="sub" id="sub">3D rooms, hosted here.</p>
+<a class="new" href="/new" id="new" hidden>＋ new space</a>
+<div class="grid" id="g"></div>
+</main>
+<script>
+const items = __SPACES__, owner = __OWNER__;
+document.getElementById("new").hidden = !owner;
+if (!owner) document.getElementById("sub").textContent = "3D rooms shared from this server.";
+const g = document.getElementById("g");
+if (!items.length) g.outerHTML = `<p class="empty">${owner ? "No spaces yet. Make one from your phone, import a scan, or try the demo room." : "Nothing listed here yet."}</p>`;
+for (const s of items) {
+  const a = document.createElement("a"); a.className = "sp"; a.href = `/s/${s.id}`;
+  a.innerHTML = "<b></b><span></span><div></div>";
+  a.querySelector("b").textContent = s.name || "space";
+  a.querySelector("span").textContent = [s.objects ? `${s.objects} objects` : "", new Date((s.created || 0) * 1000).toLocaleDateString()].filter(Boolean).join(" · ");
+  const st = a.querySelector("div"); st.className = "st " + s.state; st.textContent = s.state === "done" ? (s.visibility === "listed" ? "listed" : "link only") : `${s.state} · ${s.message || ""}`;
+  g?.appendChild(a);
+}
+if (items.some(s => s.state === "queued" || s.state === "processing")) setTimeout(() => location.reload(), 2500);
+</script></body></html>
