@@ -186,7 +186,9 @@ def start_share() -> str:
         raise RuntimeError("cloudflared is not installed. Install it (macOS: brew install cloudflared; Linux: see "
                            "https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) "
                            "or set DART_PUBLIC_URL to your own https address.")
-    p = subprocess.Popen([exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{PORT}"], stdout=subprocess.PIPE,
+    cfg = DATA / ".cloudflared-quick.yml"      # own config: an existing ~/.cloudflared/config.yml would break quick tunnels
+    cfg.write_text("no-autoupdate: true\n")
+    p = subprocess.Popen([exe, "tunnel", "--config", str(cfg), "--url", f"http://127.0.0.1:{PORT}"], stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, text=True)
     SHARE["proc"] = p
     t_end = time.time() + 40
@@ -246,7 +248,9 @@ class H(BaseHTTPRequestHandler):
             ck = self.headers.get("Cookie") or ""
             m = re.search(r"(?:^|;\s*)dart_token=([^;]+)", ck); got = m.group(1) if m else ""
         if got and hmac.compare_digest(got, token()): return True
-        # this machine, not through a tunnel or proxy
+        # this machine, not through a tunnel or proxy. Once a public address is active (quick tunnel or DART_PUBLIC_URL),
+        # a reverse proxy on this machine may forward visitors without any proxy headers, so only the token counts then.
+        if SHARE["url"] or os.environ.get("DART_TRUST_LOCAL") == "0": return False
         try: local = ipaddress.ip_address(self.client_address[0]).is_loopback
         except ValueError: local = False
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]")
@@ -292,7 +296,7 @@ class H(BaseHTTPRequestHandler):
         owner = self.is_owner() or bool(set_ck)
         if p in ("", "/index.html"):
             items = self.list_spaces(owner)
-            html = (WEB / "home.html").read_text().replace("__SPACES__", json.dumps(items)).replace("__OWNER__", "true" if owner else "false")
+            html = (WEB / "home.html").read_text().replace("__SPACES__", json.dumps(items).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")).replace("__OWNER__", "true" if owner else "false")
             return self.html(html, set_ck)
         if p == "/new":
             return self.html((WEB / "new.html").read_text().replace("__OWNER__", "true" if owner else "false"), set_ck)
@@ -560,6 +564,7 @@ def serve(port=None, host=None, data=None, quiet=False):
     srv = ThreadingHTTPServer((HOST, PORT), H)
     t = token()
     print(f"\n  dart-spaces is running\n  open      http://localhost:{PORT}\n  data      {DATA}", flush=True)
+    if SHARE["url"]: print(f"  public    {SHARE['url']}   (owner: open http://localhost:{PORT}/?t=<token> once; `dart-spaces token`)", flush=True)
     for ip in lan_ips(): print(f"  phone     http://{ip}:{PORT}/new?t={t}   (same Wi-Fi; the ?t= link makes that phone an owner)", flush=True)
     print(f"  share     dart-spaces share   (public https link)\n", flush=True)
     try: srv.serve_forever()

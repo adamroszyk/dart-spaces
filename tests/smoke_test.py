@@ -68,6 +68,28 @@ async def mcp_checks(env, sid):
         check(not left or left == "[]", "no open questions after answering")
 
 
+def public_mode_checks():
+    """With a public address set (a reverse proxy on this machine may forward visitors without proxy headers),
+    a request from this machine without the token must not count as the owner."""
+    data = tempfile.mkdtemp(prefix="dart-smoke-pub-")
+    with socket.socket() as s: s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
+    base = f"http://localhost:{port}"
+    env = {**os.environ, "DART_DATA": data, "DART_PUBLIC_URL": "https://example.invalid", "DART_QUIET": "1", "PYTHONPATH": str(ROOT)}
+    srv = subprocess.Popen([sys.executable, "-m", "dart_spaces.cli", "serve", "--port", str(port), "--data", data, "--quiet"], env=env,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(50):
+            try: urllib.request.urlopen(base + "/healthz", timeout=1); break
+            except Exception: time.sleep(0.2)
+        code, _ = req(base, "POST", "/api/spaces/demo", {})
+        check(code == 403, "public mode: no token from this machine is not the owner (403)")
+        tok = (Path(data) / ".token").read_text().strip()
+        code, s = req(base, "POST", "/api/spaces/demo", {}, {"Authorization": f"Bearer {tok}"})
+        check(code == 201 and s["url"].startswith("https://example.invalid/s/"), "public mode: the token works and links use the public address")
+    finally:
+        srv.terminate()
+
+
 def main():
     data = tempfile.mkdtemp(prefix="dart-smoke-")
     with socket.socket() as s: s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
@@ -102,6 +124,11 @@ def main():
         code, _ = req(base, "POST", f"/api/spaces/{sid}/layers", {"name": "with token"}, {**vis, "Authorization": f"Bearer {tok}"})
         check(code == 201, "the owner token works from anywhere")
         asyncio.run(mcp_checks(env, sid))
+        tokh = {"Authorization": f"Bearer {tok}"}
+        req(base, "POST", f"/api/spaces/{sid}", {"name": "</script><script>alert(1)</script>"}, tokh)
+        home = urllib.request.urlopen(base + "/").read().decode()
+        check("<script>alert(1)" not in home, "a space name can't inject script into the home page")
+        public_mode_checks()
         code, L = req(base, "GET", f"/api/spaces/{sid}/layers")
         n = sum(len(l["items"]) for l in L["layers"])
         check(n == 3, f"layers saved: {len(L['layers'])} layers, {n} items")

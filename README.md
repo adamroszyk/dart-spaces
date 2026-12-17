@@ -89,8 +89,11 @@ fixed address put the server behind your own domain (Cloudflare Tunnel, Tailscal
 `DART_PUBLIC_URL=https://your.domain` so links use it.
 
 What visitors can do: look around, switch points / mesh / photo view, leave notes and **questions** in the room.
-Only the owner can change things: this computer, or anyone with the owner token (`dart-spaces token`; send it as
-`Authorization: Bearer <token>`, or open any page once with `?t=<token>`). Spaces are link-only; list one on the home
+Only the owner can change things: anyone with the owner token (`dart-spaces token`; send it as
+`Authorization: Bearer <token>`, or open any page once with `?t=<token>`). Without a public address, requests from this
+computer count as the owner too. Once a public address is active (`share` or `DART_PUBLIC_URL`), only the token counts,
+because a reverse proxy on this computer can make visitors look local. The CLI and MCP send the token by themselves;
+in your own browser open `http://localhost:8765/?t=<token>` once. Keep the token private: it is in `DART_DATA/.token`. Spaces are link-only; list one on the home
 page with `update_space(listed=true)`.
 
 ---
